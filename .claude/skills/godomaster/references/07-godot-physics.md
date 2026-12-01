@@ -175,17 +175,34 @@ func shoot_ray(origin: Vector3, direction: Vector3, max_dist: float = 100.0) -> 
 ```
 
 ### Shape Cast
+
+Use a shape **cast** when you need to sweep a shape from `from` to `to`. Use an **overlap** query when you only need collisions at one transform. `cast_motion()` does not report shapes already overlapping at `from`, so run an overlap query separately if that case matters.
+
 ```gdscript
-# Check area with a shape (sweep test)
-func check_area_cast(from: Vector3, to: Vector3, shape: Shape3D) -> Array:
+# Sweep a shape from `from` to `to`.
+# Returns the safe fraction: 1.0 = no hit, 0.0 = immediately blocked.
+func cast_shape(from: Vector3, to: Vector3, shape: Shape3D) -> float:
     var space_state := get_world_3d().direct_space_state
     var query := PhysicsShapeQueryParameters3D.new()
     query.shape = shape
     query.transform = Transform3D(Basis.IDENTITY, from)
+    query.motion = to - from
+    query.collision_mask = 0xFFFFFFFF
 
-    var results := space_state.intersect_shape(query)
-    return results
+    var result := space_state.cast_motion(query)
+    return result[0]
+
+# Overlap query: checks only the shape at `position`; `to` is not used.
+func shapes_overlapping(position: Vector3, shape: Shape3D) -> Array[Dictionary]:
+    var space_state := get_world_3d().direct_space_state
+    var query := PhysicsShapeQueryParameters3D.new()
+    query.shape = shape
+    query.transform = Transform3D(Basis.IDENTITY, position)
+    query.collision_mask = 0xFFFFFFFF
+
+    return space_state.intersect_shape(query)
 ```
+
 
 ## Rigid Bodies
 
@@ -329,11 +346,19 @@ func fire(pos: Vector2, dir: Vector2) -> void:
 9. **Avoid moving StaticBody** — use AnimatableBody instead
 10. **Test collision layers** — use the editor's "Visible Collision Shapes" debug option
 
+## Related References
+
+- [Workflow & Versioning](00-workflow-and-versioning.md)
+- [GDScript Pro](03-gdscript-pro.md)
+- [Godot Nodes & Scenes](04-godot-nodes-scenes.md)
+- [Godot AI & Behavior Systems](20-godot-ai-behavior.md)
+
 ## Verification Checklist
 - [ ] Collision layers and masks configured correctly
 - [ ] Player uses CharacterBody2D/3D with move_and_slide
 - [ ] Hitbox/Hurtbox system for combat
 - [ ] Raycast for line-of-sight checks
+- [ ] Shape casts use motion from `from` to `to`; overlap queries use only a transform
 - [ ] Projectiles use object pooling
 - [ ] Physics bodies have correct mass/friction
 - [ ] Area2D used for triggers and detection

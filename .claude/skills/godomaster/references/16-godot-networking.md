@@ -191,26 +191,53 @@ send_message.rpc_id(1, "Hello host!")  # calls on specific peer
 
 ### Common RPC Pattern
 ```gdscript
-# Server-authoritative movement
+# Server-authoritative movement: the server owns and simulates the character.
 extends CharacterBody2D
 
 @export var speed := 200.0
+@export var controlled_peer_id := 1
+
 var input_direction := Vector2.ZERO
+var _input_send_accumulator := 0.0
+var _last_input_usec := -1000000
+const INPUT_SEND_INTERVAL := 1.0 / 30.0
+const MIN_INPUT_INTERVAL_USEC := 16667  # About 60 validated messages/second.
 
 func _physics_process(delta: float) -> void:
-    if is_multiplayer_authority():
-        # Server: apply movement
+    if multiplayer.is_server():
+        # Server branch: only validated input received over RPC is applied.
         velocity = input_direction * speed
         move_and_slide()
-    else:
-        # Client: send input to server
-        send_input.rpc_id(1, input_direction)
+    elif multiplayer.get_unique_id() == controlled_peer_id:
+        # Owning client branch: sample local input and send it to the server.
+        _input_send_accumulator += delta
+        if _input_send_accumulator >= INPUT_SEND_INTERVAL:
+            _input_send_accumulator = 0.0
+            var direction := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+            send_input.rpc_id(1, direction)
 
-@rpc("any_peer", "unreliable")
+@rpc("any_peer", "unreliable_ordered")
 func send_input(direction: Vector2) -> void:
+    # Authority check: ignore copies delivered to non-server peers.
+    if not multiplayer.is_server():
+        return
+
+    # Input validation: only the owning peer may control this character.
     var sender := multiplayer.get_remote_sender_id()
-    # Validate and apply
-    input_direction = direction
+    if sender != controlled_peer_id:
+        return
+
+    # Rate-limit input messages before applying them.
+    var now := Time.get_ticks_usec()
+    if now - _last_input_usec < MIN_INPUT_INTERVAL_USEC:
+        return
+    _last_input_usec = now
+
+    if not direction.is_finite():
+        return
+
+    # Clamp oversized or diagonal input instead of trusting the client.
+    input_direction = direction.limit_length(1.0)
 ```
 
 ## MultiplayerSpawner & MultiplayerSynchronizer
@@ -491,6 +518,14 @@ func find_match(player_id: String) -> Dictionary:
 
 > **Recommendation:** For indie games, start with a simple REST matchmaker + ENet relay server. Graduate to Nakama or EOS when you need scaling features.
 
+## Related References
+
+- [Workflow & Versioning](00-workflow-and-versioning.md)
+- [GDScript Pro](03-gdscript-pro.md)
+- [Godot Input System](11-godot-input-system.md)
+- [Godot Performance](13-godot-performance.md)
+- [Godot Testing](17-godot-testing.md)
+
 ## Verification Checklist
 - [ ] MultiplayerAPI configured
 - [ ] Server/client connection working
@@ -499,6 +534,8 @@ func find_match(player_id: String) -> Dictionary:
 - [ ] MultiplayerSynchronizer for state
 - [ ] Lobby system functional
 - [ ] Input sent from client, processed on server
+- [ ] Server-authoritative RPCs reject calls on non-server peers
+- [ ] Server validates sender ownership, finite values, and input magnitude/rate
 - [ ] Remote entities interpolated
 - [ ] Disconnection handling
 - [ ] Chosen correct peer type (ENet, WebSocket, WebRTC) for target platforms

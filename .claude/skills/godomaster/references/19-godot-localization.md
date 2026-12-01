@@ -41,8 +41,8 @@ Godot hashes translation keys using MD5 internally. For `.po` files, the `msgctx
 
 ```gdscript
 # Same key, different contexts
-label_weapon.text = tr("Sword")  # weapon name
-label_title.text = tr("Sword")  # chapter title
+label_weapon.text = tr("Sword", "weapon")  # weapon name
+label_title.text = tr("Sword", "chapter")  # chapter title
 # In .po files, use msgctxt to disambiguate:
 # msgctxt "weapon"
 # msgid "Sword"
@@ -210,6 +210,9 @@ Godot supports plural forms via `tr_n()`, which selects the correct plural form 
 # The count determines which plural form to use
 var enemy_count := 3
 label.text = tr_n("1 enemy", "%d enemies", enemy_count) % enemy_count
+
+# For countable text with a context, pass it as the fourth argument.
+label.text = tr_n("1 enemy", "%d enemies", enemy_count, "combat_hud") % enemy_count
 
 # For Chinese (no plural distinction):
 #   "3个敌人" (same form regardless of count)
@@ -416,6 +419,13 @@ label.text_direction = Control.TEXT_DIRECTION_AUTO  # Detect from content
 
 ---
 
+## Related References
+
+- [Workflow & Versioning](00-workflow-and-versioning.md)
+- [Godot UI Design](09-godot-ui-design.md)
+- [Godot File I/O & Data Persistence](14-godot-file-io.md)
+- [Godot Testing](17-godot-testing.md)
+
 ## Verification Checklist
 
 - [ ] All user-facing text uses `tr()` or `tr_n()`
@@ -426,4 +436,4 @@ label.text_direction = Control.TEXT_DIRECTION_AUTO  # Detect from content
 - [ ] Player locale preference is persisted and restored
 - [ ] Fonts support all required character sets
 - [ ] RTL layout tested for Arabic/Hebrew/Farsi (if applicable)
-- [ ] Context comments provided in .po files for ambiguous keys
+- [ ] Context passed to `tr()` / `tr_n()` where needed, with translator comments in .po files

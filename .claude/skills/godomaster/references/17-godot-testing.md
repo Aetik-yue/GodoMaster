@@ -232,6 +232,8 @@ For advanced E2E automation, you can boot Godot with a custom flag (e.g., `--rem
 
 To prevent regressions, run your GdUnit4 test suite in your CI/CD workflow.
 
+> **Version pinning:** CI should use the same Godot version as the project. The example below pins `4.4.1-stable`; replace it with your project's chosen version instead of silently tracking the latest stable release.
+
 ### Running Tests Headlessly via Command Line
 Execute the command from your project root:
 ```bash
@@ -264,8 +266,9 @@ jobs:
           path: ~/.local/share/godot
           key: godot-templates-${{ runner.os }}
 
-      - name: Setup Godot (Linux Headless)
+      - name: Setup Pinned Godot (Linux Headless)
         run: |
+          # Replace 4.4.1-stable with the version pinned by project.godot.
           wget https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip
           unzip Godot_v4.4.1-stable_linux.x86_64.zip
           sudo mv Godot_v4.4.1-stable_linux.x86_64 /usr/local/bin/godot
@@ -278,6 +281,13 @@ jobs:
 
 ---
 
+## Related References
+
+- [Workflow & Versioning](00-workflow-and-versioning.md)
+- [Godot Project Setup](01-godot-project-setup.md)
+- [Godot Export & Deploy](12-godot-export-deploy.md)
+- [Godot File I/O & Data Persistence](14-godot-file-io.md)
+
 ## Verification Checklist
 - [ ] GdUnit4 plugin is installed and active in settings
 - [ ] Test files follow `test_*.gd` naming convention
@@ -285,6 +295,6 @@ jobs:
 - [ ] Instantiated nodes are disposed of using `auto_free()` or `queue_free()` in `after_test()`
 - [ ] Signals are monitored and asserted correctly
 - [ ] Headless test command succeeds in the terminal
-- [ ] GdUnit4 version matches Godot 4.x version
+- [ ] GdUnit4 version is compatible with the project's pinned Godot version
 - [ ] Parameterized tests used for data-driven scenarios
-- [ ] CI pipeline uses latest stable Godot for testing
+- [ ] CI pipeline pins the same Godot version as the project

@@ -19,7 +19,8 @@ Guide the user through creating and configuring a Godot 4.x project from zero to
 ## Project Creation
 
 ### Choosing the Right Version
-- Use **Godot 4.x stable** for new projects
+- Use a **pinned Godot 4.x stable** release for new projects
+- Record the exact version used by the project and CI; do not assume all 4.x releases are API-identical
 - Use **standard version** (GDScript) unless C# is explicitly needed
 - C# version requires .NET SDK and has separate export templates
 
@@ -180,8 +181,15 @@ interact    → E, Gamepad Y
 pause       → Escape, Start
 ```
 
+## Related References
+
+- [Workflow & Versioning](00-workflow-and-versioning.md)
+- [Godot Export & Deploy](12-godot-export-deploy.md)
+- [Godot Testing](17-godot-testing.md)
+
 ## Verification Checklist
 - [ ] Project.godot created with correct renderer
+- [ ] Exact Godot version recorded and shared with CI
 - [ ] Window size and stretch mode configured
 - [ ] Folder structure created
 - [ ] .gitignore set up
