@@ -123,6 +123,41 @@ for (const relativePath of markdownFiles) {
   }
 }
 
+const pngPath = join(root, "icon.png");
+const svgPath = join(root, "icon.svg");
+if (!existsSync(pngPath)) {
+  fail("Missing logo asset: icon.png");
+} else {
+  const png = readFileSync(pngPath);
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (png.length < 26 || !png.subarray(0, 8).equals(signature)) {
+    fail("icon.png is not a valid PNG file");
+  } else {
+    const width = png.readUInt32BE(16);
+    const height = png.readUInt32BE(20);
+    const colorType = png[25];
+    if (width !== 512 || height !== 512) {
+      fail(`icon.png must be 512×512; found ${width}×${height}`);
+    }
+    if (colorType !== 6) {
+      fail("icon.png must use RGBA color type for transparency");
+    }
+  }
+}
+if (!existsSync(svgPath)) {
+  fail("Missing logo source: icon.svg");
+} else {
+  const svg = readFileSync(svgPath, "utf8");
+  if (!/<svg\b/i.test(svg)) fail("icon.svg does not contain an SVG root element");
+  if (/<text\b/i.test(svg)) fail("icon.svg must not depend on system fonts for its wordmark");
+}
+for (const readme of ["README.md", "README.en.md"]) {
+  const content = readText(readme);
+  if (!/<img\s+src=["']icon\.png["']/i.test(content)) {
+    fail(`${readme} must display the relative icon.png asset`);
+  }
+}
+
 const skillMetadata = readJson("skill.json");
 const plugin = readJson(".claude-plugin/plugin.json");
 const marketplace = readJson(".claude-plugin/marketplace.json");

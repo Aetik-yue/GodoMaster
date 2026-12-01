@@ -72,6 +72,8 @@ printf '# Workflow\n' > "${SKILL_DIR}/references/00-workflow.md"
 printf '# Routing\n' > "${SKILL_DIR}/references/01-routing.md"
 printf '# GodoMaster\n' > "${FIXTURE}/README.md"
 printf '# GodoMaster (English)\n' > "${FIXTURE}/README.en.md"
+cp "${ROOT}/icon.png" "${FIXTURE}/icon.png"
+cp "${ROOT}/icon.svg" "${FIXTURE}/icon.svg"
 
 git -C "$FIXTURE" init -q
 git -C "$FIXTURE" config user.name 'Installer Tests'
@@ -103,6 +105,8 @@ run_install
 [[ -f "${TARGET}/SKILL.md" ]] || fail 'first install did not copy SKILL.md'
 [[ -f "${TARGET}/references/00-workflow.md" ]] || fail 'first install did not copy workflow reference'
 [[ -f "${TARGET}/references/01-routing.md" ]] || fail 'first install did not copy routing reference'
+[[ -f "${TARGET}/icon.png" ]] || fail 'first install did not copy icon.png'
+[[ -f "${TARGET}/icon.svg" ]] || fail 'first install did not copy icon.svg'
 [[ -f "${RECEIPT}" ]] || fail 'first install did not write a receipt'
 grep -Fq '"schemaVersion": 1' "$RECEIPT" || fail 'receipt schemaVersion is missing'
 grep -Fq '"name": "godomaster"' "$RECEIPT" || fail 'receipt name is missing'
@@ -112,6 +116,8 @@ grep -Fq "\"commit\": \"${HEAD_COMMIT}\"" "$RECEIPT" || fail 'receipt commit is 
 grep -Fq '"repository": "https://github.com/Aetik-yue/GodoMaster.git"' "$RECEIPT" || fail 'receipt repository is missing'
 grep -Fq '"path": "SKILL.md", "sha256": "' "$RECEIPT" || fail 'receipt has no SKILL.md hash'
 grep -Fq '"path": "references/01-routing.md", "sha256": "' "$RECEIPT" || fail 'receipt has no reference hash'
+grep -Fq '"path": "icon.png", "sha256": "' "$RECEIPT" || fail 'receipt has no PNG hash'
+grep -Fq '"path": "icon.svg", "sha256": "' "$RECEIPT" || fail 'receipt has no SVG hash'
 pass 'first install copies required files and writes a complete receipt'
 
 expect_status 0 'check passes after installation' run_install --check

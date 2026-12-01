@@ -416,6 +416,10 @@ for readme in README.md README.en.md; do
         cp "${SOURCE_ROOT}/${readme}" "${STAGING}/${readme}"
     fi
 done
+for asset in icon.png icon.svg; do
+    [[ -f "${SOURCE_ROOT}/${asset}" ]] || fail "required logo asset is missing: ${asset}"
+    cp "${SOURCE_ROOT}/${asset}" "${STAGING}/${asset}"
+done
 
 if [[ -z "$TMP_ROOT" ]]; then
     TMP_ROOT="$(mktemp -d)"

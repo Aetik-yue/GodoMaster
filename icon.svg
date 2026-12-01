@@ -1,47 +1,66 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title desc">
+  <title id="title">GodoMaster</title>
+  <desc id="desc">A luminous blue-violet orbital G with a small satellite star on a deep navy rounded square.</desc>
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1a1033"/>
-      <stop offset="100%" stop-color="#0f1a3a"/>
+    <linearGradient id="background" x1="18" y1="8" x2="238" y2="248" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#191238"/>
+      <stop offset="0.52" stop-color="#10162f"/>
+      <stop offset="1" stop-color="#090e20"/>
     </linearGradient>
-    <linearGradient id="gMain" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#478CBF"/>
-      <stop offset="50%" stop-color="#7B68EE"/>
-      <stop offset="100%" stop-color="#9D4EDD"/>
+    <radialGradient id="violetGlow" cx="0" cy="0" r="1" gradientTransform="translate(190 58) rotate(128) scale(150)">
+      <stop offset="0" stop-color="#8B5CF6" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="cyanGlow" cx="0" cy="0" r="1" gradientTransform="translate(54 202) rotate(-52) scale(132)">
+      <stop offset="0" stop-color="#22D3EE" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="orbit" x1="72" y1="62" x2="190" y2="174" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#67E8F9"/>
+      <stop offset="0.42" stop-color="#60A5FA"/>
+      <stop offset="0.72" stop-color="#8B5CF6"/>
+      <stop offset="1" stop-color="#C084FC"/>
     </linearGradient>
-    <linearGradient id="accent" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#9D4EDD"/>
-      <stop offset="100%" stop-color="#478CBF"/>
+    <linearGradient id="rim" x1="34" y1="20" x2="222" y2="236" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/>
+      <stop offset="0.45" stop-color="#FFFFFF" stop-opacity="0.06"/>
+      <stop offset="1" stop-color="#A78BFA" stop-opacity="0.16"/>
     </linearGradient>
+    <filter id="satelliteGlow" x="-200%" y="-200%" width="400%" height="400%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <clipPath id="roundedClip">
+      <rect width="256" height="256" rx="52"/>
+    </clipPath>
   </defs>
 
-  <!-- Rounded square background -->
-  <rect width="256" height="256" fill="url(#bg)" rx="48"/>
+  <g clip-path="url(#roundedClip)">
+    <rect width="256" height="256" fill="url(#background)"/>
+    <rect width="256" height="256" fill="url(#violetGlow)"/>
+    <rect width="256" height="256" fill="url(#cyanGlow)"/>
 
-  <!-- Geometric G — bold rounded letterform -->
-  <!-- Main G arc (3/4 circle) -->
-  <g transform="translate(128, 116)">
-    <!-- Outer G shape — using path for solid rounded G -->
-    <path d="
-      M 0,-52
-      A 52,52 0 1,0 52,0
-      L 52,-4
-      L 18,-4
-      L 18,4
-      L 60,4
-      A 60,60 0 1,1 0,-60
-      A 60,60 0 0,1 60,0
-      L 50,0
-      A 50,50 0 1,0 0,-50
-      Z
-    " fill="url(#gMain)" stroke="none"/>
+    <ellipse cx="128" cy="116" rx="91" ry="63" transform="rotate(-18 128 116)" fill="none" stroke="#A5B4FC" stroke-opacity="0.14" stroke-width="1.5"/>
+    <ellipse cx="128" cy="116" rx="78" ry="53" transform="rotate(-18 128 116)" fill="none" stroke="#A5B4FC" stroke-opacity="0.07" stroke-width="1"/>
 
-    <!-- Inner accent dot for craftsman feel -->
-    <circle cx="42" cy="-2" r="4" fill="#FFFFFF" opacity="0.95"/>
+    <path d="M170 76 A56 56 0 1 0 184 112 L184 138 L146 138 L146 120 L166 120"
+          fill="none" stroke="url(#orbit)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M91 69 A56 56 0 0 1 151 61"
+          fill="none" stroke="#E0F2FE" stroke-opacity="0.34" stroke-width="2.5" stroke-linecap="round"/>
+
+    <circle cx="181" cy="73" r="6" fill="#F8FAFC" filter="url(#satelliteGlow)"/>
+    <circle cx="181" cy="73" r="2.4" fill="#FFFFFF"/>
+
+    <g fill="#E0E7FF">
+      <path d="M55 64 l1.8 5.2 L62 71 l-5.2 1.8 L55 78 l-1.8-5.2 L48 71 l5.2-1.8 Z" opacity="0.72"/>
+      <circle cx="199" cy="164" r="2.2" opacity="0.66"/>
+      <circle cx="62" cy="181" r="1.6" opacity="0.46"/>
+      <circle cx="207" cy="55" r="1.4" opacity="0.38"/>
+    </g>
+
+    <rect x="1" y="1" width="254" height="254" rx="51" fill="none" stroke="url(#rim)" stroke-width="2"/>
   </g>
-
-  <!-- Wordmark -->
-  <text x="128" y="216" text-anchor="middle"
-        font-family="'SF Pro Display', 'Helvetica Neue', Arial, sans-serif"
-        font-size="20" font-weight="700" fill="#FFFFFF" letter-spacing="3">GodoMaster</text>
 </svg>
