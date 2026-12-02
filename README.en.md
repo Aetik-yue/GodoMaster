@@ -165,6 +165,42 @@ When detailed technical reference is needed, read the following GodoMaster skill
 
 Once configured, the Agent will consult these references when answering Godot questions, sharing the same knowledge base as the Skill.
 
+## MCP Integration (Optional, Read-only stdio MVP)
+
+The repository includes an independent `mcp/` subpackage that exposes the GodoMaster knowledge base to MCP clients over stdio. This MVP is read-only: it does not launch Godot, execute project code, run tests, import resources, or write project files. Plugin marketplace installation does not automatically install, configure, or enable this MCP server; client configuration is a deliberate user action.
+
+### Build and Configure
+
+Node.js 22 or newer is required. From the repository root:
+
+```bash
+cd mcp
+npm ci
+npm run build
+```
+
+Use [.mcp.json.example](.mcp.json.example) as a template, merge `mcpServers.godomaster` into your client's MCP configuration, and replace the example paths with absolute paths on your machine:
+
+- `command` uses `node`;
+- `args[0]` points to the absolute path `.../GodoMaster/mcp/dist/index.js`;
+- `env.GODOMASTER_SKILL_ROOT` points to the canonical skill directory `.../GodoMaster/.claude/skills/godomaster`.
+
+The repository does not include an active `.mcp.json` and does not enable MCP automatically. See [mcp/README.md](mcp/README.md) for full configuration, security boundaries, and troubleshooting.
+
+### MCP Tools
+
+| Tool | Purpose |
+|------|---------|
+| `godomaster_catalog` | List references, routes, capabilities, templates, and index statistics |
+| `godomaster_search_knowledge` | Search canonical references with deterministic lexical matching |
+| `godomaster_get_reference` | Read a reference overview, section, checklist, or full document |
+| `godomaster_get_version_info` | Query release metadata, Godot version gates, and validation evidence |
+| `godomaster_inspect_project_static` | Perform read-only static checks on a Godot project |
+| `godomaster_plan_acceptance` | Build an acceptance plan from canonical checklists |
+| `godomaster_generate_code` | Return a code template with source and constraints without writing files |
+
+The MCP also exposes catalog, version, version-gates, reference, and checklist resources, plus intake, implement-with-evidence, review-change, and acceptance-report prompts. Static inspection is a heuristic precheck, not a substitute for Godot parser, import, runtime, test, or export validation.
+
 ## Structure
 
 ```text
@@ -177,10 +213,17 @@ GodoMaster/
 ├── CHANGELOG.md                  # Release notes
 ├── LICENSE                       # MIT license
 ├── install.sh                    # Shell installer
+├── .mcp.json.example             # MCP stdio template (not enabled automatically)
 ├── .gitignore
 ├── .claude-plugin/
 │   ├── plugin.json               # Plugin configuration
 │   └── marketplace.json          # Marketplace listing configuration
+├── mcp/                          # Independent read-only stdio MCP subpackage
+│   ├── package.json              # Version matches skill.json
+│   ├── package-lock.json
+│   ├── README.md
+│   ├── LICENSE
+│   └── src/
 └── .claude/skills/godomaster/     # Single skill source
     ├── SKILL.md                  # Main skill (routing + quick reference)
     └── references/               # 22 detailed reference documents (00–21)

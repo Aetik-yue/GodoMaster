@@ -2,6 +2,13 @@
 
 All notable changes to GodoMaster are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- Added a read-only stdio MCP MVP with canonical knowledge search, reference resources, version evidence, static project inspection, acceptance planning, and six curated code templates.
+- Added MCP stdio integration, path-safety, read-only invariance, and cross-platform CI coverage.
+
 ## [2.1.0] - 2026-12-02
 
 ### Removed

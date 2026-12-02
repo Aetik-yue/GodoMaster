@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "templates": [
+    {
+      "id": "characterbody2d",
+      "title": "CharacterBody2D Controller",
+      "kind": "gdscript",
+      "sourceReference": "03-gdscript-pro",
+      "sourceSection": "CharacterBody2D Movement",
+      "minimumVersion": "4.0",
+      "constraints": [
+        "Attach the script to a CharacterBody2D and tune speed, jump velocity, and gravity for the project.",
+        "Define the move_left, move_right, and jump input actions before runtime validation.",
+        "Review movement feel and collision behavior in the exact target Godot version."
+      ],
+      "dependencies": [
+        "A CharacterBody2D scene with a CollisionShape2D",
+        "Input actions move_left, move_right, and jump"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "03-gdscript-pro:checklist:567",
+        "03-gdscript-pro:checklist:569",
+        "03-gdscript-pro:checklist:571"
+      ],
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "player-scene",
+      "title": "Player Scene Composition",
+      "kind": "scene",
+      "sourceReference": "04-godot-nodes-scenes",
+      "sourceSection": "Player Scene",
+      "minimumVersion": "4.0",
+      "constraints": [
+        "The source block is a scene-tree blueprint, not a serialized .tscn file; build the node hierarchy in the editor.",
+        "Keep player logic on the root and reusable behavior in child components.",
+        "Use signals for communication and avoid reaching into another scene's children directly."
+      ],
+      "dependencies": [
+        "A player controller script compatible with CharacterBody2D",
+        "Collision shapes, a sprite or AnimatedSprite2D, and optional camera/audio assets"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "04-godot-nodes-scenes:checklist:293",
+        "04-godot-nodes-scenes:checklist:294",
+        "04-godot-nodes-scenes:checklist:296",
+        "04-godot-nodes-scenes:checklist:298"
+      ],
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "health-component",
+      "title": "Health Component",
+      "kind": "gdscript",
+      "sourceReference": "04-godot-nodes-scenes",
+      "sourceSection": "Health Component",
+      "minimumVersion": "4.0",
+      "constraints": [
+        "Use one HealthComponent per damageable entity and initialize it before applying damage.",
+        "Connect health_changed and died in the owner; the component does not free or hide the owner.",
+        "Decide and test whether repeated fatal damage may emit died more than once."
+      ],
+      "dependencies": [
+        "A Node-based scene whose owner connects the health_changed and died signals"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "04-godot-nodes-scenes:checklist:295",
+        "04-godot-nodes-scenes:checklist:296",
+        "04-godot-nodes-scenes:checklist:298"
+      ],
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "state-machine",
+      "title": "Node State Machine",
+      "kind": "gdscript",
+      "sourceReference": "03-gdscript-pro",
+      "sourceSection": "State Machine",
+      "minimumVersion": "4.0",
+      "constraints": [
+        "The source block contains both StateMachine and State; split them into separate scripts with unique global class names.",
+        "Add State children before the state machine enters the scene tree or populate initial_state after setup.",
+        "Keep transition names lowercase and cover invalid or repeated transitions with focused tests."
+      ],
+      "dependencies": [
+        "A State base script and one or more State child scripts",
+        "A StateMachine node whose children are registered before _ready"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "03-gdscript-pro:checklist:567",
+        "03-gdscript-pro:checklist:569",
+        "03-gdscript-pro:checklist:570",
+        "03-gdscript-pro:checklist:571"
+      ],
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "object-pool",
+      "title": "Node Object Pool",
+      "kind": "gdscript",
+      "sourceReference": "03-gdscript-pro",
+      "sourceSection": "Object Pooling",
+      "minimumVersion": "4.0",
+      "constraints": [
+        "Assign a valid PackedScene and choose pool_size from measured peak demand rather than guessing.",
+        "Availability is based on visibility; reset gameplay state, timers, and physics when returning an object.",
+        "The pool grows when exhausted, so monitor peak allocations and ensure returned nodes belong to this pool."
+      ],
+      "dependencies": [
+        "A reusable PackedScene whose root is a Node",
+        "A stable owner that calls return_object for every pooled object"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "03-gdscript-pro:checklist:567",
+        "03-gdscript-pro:checklist:569",
+        "03-gdscript-pro:checklist:570"
+      ],
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "save-json-migration",
+      "title": "Versioned JSON Save Manager",
+      "kind": "gdscript",
+      "sourceReference": "14-godot-file-io",
+      "sourceSection": "Complete Save Manager",
+      "minimumVersion": "4.4",
+      "constraints": [
+        "Provide the save_json and load_json helpers from the same reference in the autoload or a shared base class.",
+        "Replace project-specific GameManager, WorldManager, InventoryManager, QuestManager, and AudioManager dependencies.",
+        "Keep migrations ordered and monotonic; reject unknown or newer versions before applying data.",
+        "Inject a test save directory and cover missing, corrupt, failed-write, legacy, and newer-version saves."
+      ],
+      "dependencies": [
+        "save_json and load_json helper functions",
+        "GameManager, WorldManager, InventoryManager, QuestManager, and AudioManager APIs or project replacements",
+        "A player node in the player group with health, max_health, position, level, and experience data"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "14-godot-file-io:checklist:646",
+        "14-godot-file-io:checklist:647",
+        "14-godot-file-io:checklist:648",
+        "14-godot-file-io:checklist:649",
+        "14-godot-file-io:checklist:653",
+        "14-godot-file-io:checklist:654"
+      ],
+      "reviewStatus": "reviewed"
+    }
+  ]
+}

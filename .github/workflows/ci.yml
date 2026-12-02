@@ -32,6 +32,35 @@ jobs:
       - name: Run installer regression tests
         run: bash tests/install.test.sh
 
+  mcp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: mcp
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mcp/package-lock.json
+
+      - name: Install MCP dependencies
+        run: npm ci
+
+      - name: Check MCP package
+        run: npm run check
+
+      - name: Verify npm package contents
+        run: npm pack --dry-run
+
   shellcheck:
     runs-on: ubuntu-latest
     steps:

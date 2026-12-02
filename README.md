@@ -167,6 +167,42 @@ cp -R .claude/skills/godomaster "$HOME/.claude/skills/"
 
 配置完成后，Agent 在回答 Godot 问题时会自动查阅这些参考文档，与 Skill 共用同一套知识库。
 
+## MCP 集成（可选，只读 stdio MVP）
+
+仓库提供独立的 `mcp/` 子包，通过 stdio 向 MCP 客户端暴露 GodoMaster 知识库。该 MVP 只读：不启动 Godot、不执行项目代码、不运行测试、不导入资源，也不写入任何项目文件。插件市场安装不会自动安装、配置或启用此 MCP；需要用户手动配置客户端。
+
+### 构建与配置
+
+要求 Node.js 22 或更高版本。从仓库根目录执行：
+
+```bash
+cd mcp
+npm ci
+npm run build
+```
+
+以 [.mcp.json.example](.mcp.json.example) 为模板，将 `mcpServers.godomaster` 合并到所用客户端的 MCP 配置中，并把示例路径替换为本机绝对路径：
+
+- `command` 使用 `node`；
+- `args[0]` 指向绝对路径 `.../GodoMaster/mcp/dist/index.js`；
+- `env.GODOMASTER_SKILL_ROOT` 指向 canonical skill 目录 `.../GodoMaster/.claude/skills/godomaster`。
+
+仓库不提供实际的 `.mcp.json`，也不会自动启用 MCP。完整配置、安全边界与排障说明见 [mcp/README.md](mcp/README.md)。
+
+### MCP 工具
+
+| 工具 | 作用 |
+|------|------|
+| `godomaster_catalog` | 列出参考、路由、能力、模板与索引统计 |
+| `godomaster_search_knowledge` | 在 canonical 参考中做确定性关键词搜索 |
+| `godomaster_get_reference` | 读取参考概览、章节、清单或全文 |
+| `godomaster_get_version_info` | 查询版本、Godot 版本门禁与验证证据 |
+| `godomaster_inspect_project_static` | 对 Godot 项目执行只读静态检查 |
+| `godomaster_plan_acceptance` | 基于 canonical 清单生成验收计划 |
+| `godomaster_generate_code` | 返回带来源与约束的代码模板，不写文件 |
+
+MCP 还提供 catalog、version、version-gates、reference、checklist resources，以及 intake、implement-with-evidence、review-change、acceptance-report prompts。静态检查是启发式预检，不能替代 Godot 解析、导入、运行、测试或导出验证。
+
 ## 项目结构
 
 ```text
@@ -179,10 +215,17 @@ GodoMaster/
 ├── CHANGELOG.md                  # 版本变更记录
 ├── LICENSE                       # MIT 许可证
 ├── install.sh                    # Shell 安装脚本
+├── .mcp.json.example             # MCP stdio 配置模板（不会自动启用）
 ├── .gitignore
 ├── .claude-plugin/
 │   ├── plugin.json               # 插件配置
 │   └── marketplace.json          # 市场上架配置
+├── mcp/                          # 独立只读 stdio MCP 子包
+│   ├── package.json              # 版本与 skill.json 一致
+│   ├── package-lock.json
+│   ├── README.md
+│   ├── LICENSE
+│   └── src/
 └── .claude/skills/godomaster/     # 唯一技能源
     ├── SKILL.md                  # 主技能（路由 + 快速参考）
     └── references/               # 22 个详细参考文档（00–21）

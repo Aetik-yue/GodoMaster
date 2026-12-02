@@ -34,6 +34,13 @@ GodoMaster is a Claude Code skill providing comprehensive Godot 4.3–4.6 game d
     ├── 19-godot-localization.md
     ├── 20-godot-ai-behavior.md
     └── 21-godot-asset-pipeline.md
+
+mcp/                            # Independent read-only stdio MCP subpackage
+├── package.json                # Version must match skill.json
+├── package-lock.json
+├── src/
+├── README.md
+└── LICENSE
 ```
 
 ## Source, Routing, Version, and Channel Consistency
@@ -47,6 +54,7 @@ Edit reference files directly under `.claude/skills/godomaster/references/`. Whe
 - `skill.json` is the version source of truth.
 - `.claude-plugin/plugin.json` must match `skill.json`.
 - `.claude-plugin/marketplace.json` must match `skill.json` in both `metadata.version` and the plugin entry's `version`.
+- `mcp/package.json` must match `skill.json`; the independent MCP subpackage is versioned with the skill.
 - `SKILL.md` does not carry a version field.
 - README installation examples must pin the same release tag.
 
@@ -54,15 +62,17 @@ Edit reference files directly under `.claude/skills/godomaster/references/`. Whe
 
 - Plugin marketplace, Shell installer, and manual copy instructions must all resolve to `.claude/skills/godomaster/`.
 - Keep exactly one copy of each reference in the canonical directory.
-- Do not add package-manager publishing metadata, command-line wrappers, or asset-copy scripts.
+- Do not add a root npm distribution chain: root package-manager publishing metadata, root command-line wrappers, and root asset-copy scripts remain forbidden.
+- An independent `mcp/` subpackage is allowed for the read-only stdio server. It must consume the canonical skill directory, must not duplicate the skill content, and must not reintroduce root-level npm publishing or CLI wrappers.
 
 Before publishing, verify routing, versions, and channels:
 
 ```bash
-# Version matrix: all three values must be 2.1.0
+# Version matrix: all four files must report 2.1.0
 jq -r '.version' skill.json
 jq -r '.version' .claude-plugin/plugin.json
 jq -r '.metadata.version, .plugins[0].version' .claude-plugin/marketplace.json
+jq -r '.version' mcp/package.json
 
 # Every routed reference must exist; the canonical set must be 00–21.
 for ref in .claude/skills/godomaster/references/*.md; do

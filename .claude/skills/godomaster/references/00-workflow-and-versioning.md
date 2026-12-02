@@ -75,8 +75,8 @@ If critical context is missing, ask once or proceed with clearly labeled assumpt
 Read one primary reference and up to two companions. Examples:
 
 - Save system: 14 + 17 + 18.
-- Gameplay AI: 20 + 04 + 08 + 13.
-- Shader effect: 15 + 06 + 12 + 13.
+- Gameplay AI: 20 + 04 + 08.
+- Shader effect: 15 + 06 + 12.
 - Plugin/tooling: 18 + 21 + 17.
 
 ### 3. Implement
@@ -152,7 +152,7 @@ For non-trivial bugs, use a reproducible loop:
 - End every reference with a `## Verification Checklist`.
 - Place `## Related References` immediately before the checklist when present.
 - Update the routing table whenever a reference is added, renamed, or removed.
-- Keep `skill.json.version` as the version source; CI checks schema-required copies in plugin manifests.
+- Keep `skill.json.version` as the version source; CI checks schema-required copies in plugin manifests and the independent `mcp/package.json` package version.
 - Record release-level changes in `CHANGELOG.md` and avoid claiming unperformed engine validation.
 
 ## Related References

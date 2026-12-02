@@ -112,9 +112,9 @@ tween.tween_property($Sprite, "scale", Vector2(2, 2), 1.0)
 ### Tween Easing
 ```gdscript
 var tween := create_tween()
-tween.tween_property($Sprite, "position:x", 200, 1.0)\
-    .set_ease(Tween.EASE_IN_OUT)\
-    .set_trans(Tween.TRANS_ELASTIC)
+var property_tween := tween.tween_property($Sprite, "position:x", 200, 1.0)
+property_tween.set_ease(Tween.EASE_IN_OUT)
+property_tween.set_trans(Tween.TRANS_ELASTIC)
 
 # Easing types:
 # EASE_IN — slow start, fast end
@@ -276,13 +276,15 @@ func slide_in(node: Control, from: Vector2, duration: float = 0.3) -> void:
     node.position = from
     node.visible = true
     var tween := create_tween()
-    tween.tween_property(node, "position", target, duration)\
-        .set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+    var property_tween := tween.tween_property(node, "position", target, duration)
+    property_tween.set_ease(Tween.EASE_OUT)
+    property_tween.set_trans(Tween.TRANS_BACK)
 
 func slide_out(node: Control, to: Vector2, duration: float = 0.3) -> void:
     var tween := create_tween()
-    tween.tween_property(node, "position", to, duration)\
-        .set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BACK)
+    var property_tween := tween.tween_property(node, "position", to, duration)
+    property_tween.set_ease(Tween.EASE_IN)
+    property_tween.set_trans(Tween.TRANS_BACK)
     await tween.finished
     node.visible = false
 ```

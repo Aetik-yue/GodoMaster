@@ -161,6 +161,7 @@ for (const readme of ["README.md", "README.en.md"]) {
 const skillMetadata = readJson("skill.json");
 const plugin = readJson(".claude-plugin/plugin.json");
 const marketplace = readJson(".claude-plugin/marketplace.json");
+const mcpPackage = readJson("mcp/package.json");
 const version = skillMetadata?.version;
 if (!version) fail("skill.json must declare the canonical version");
 if (plugin && plugin.version !== version) {
@@ -173,6 +174,12 @@ for (const entry of marketplace?.plugins ?? []) {
   if (entry.version !== version) {
     fail(`Marketplace plugin ${entry.name} version does not match skill.json version ${version}`);
   }
+}
+if (mcpPackage && mcpPackage.version !== version) {
+  fail(`MCP package version ${mcpPackage.version} does not match skill.json version ${version}`);
+}
+if (!existsSync(join(root, "mcp", "package-lock.json"))) {
+  fail("Missing MCP lockfile: mcp/package-lock.json");
 }
 
 for (const skillPath of plugin?.skills ?? []) {
