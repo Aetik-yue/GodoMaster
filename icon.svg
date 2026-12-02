@@ -47,12 +47,12 @@
     <rect width="256" height="256" fill="url(#violetGlow)"/>
     <rect width="256" height="256" fill="url(#cyanGlow)"/>
 
-    <path d="M166 84 A52 52 0 1 0 180 120 L180 146 L146 146 L146 128 L164 128"
-          fill="none" stroke="url(#letter)" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M96 76 A52 52 0 0 1 146 68"
-          fill="none" stroke="url(#shine)" stroke-width="3" stroke-linecap="round"/>
+    <path d="M166 82 A50 50 0 1 0 178 116 L178 136 L140 136"
+          fill="none" stroke="url(#letter)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M96 74 A50 50 0 0 1 146 66"
+          fill="none" stroke="url(#shine)" stroke-width="2.6" stroke-linecap="round"/>
 
-    <circle cx="176" cy="79" r="5" fill="#E0F2FE" filter="url(#dotGlow)"/>
+    <circle cx="176" cy="77" r="4.6" fill="#E0F2FE" filter="url(#dotGlow)"/>
     <circle cx="176" cy="79" r="2.2" fill="#FFFFFF"/>
 
     <rect x="1" y="1" width="254" height="254" rx="53" fill="none" stroke="url(#rim)" stroke-width="2"/>
