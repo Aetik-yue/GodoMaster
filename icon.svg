@@ -47,7 +47,7 @@
     <rect width="256" height="256" fill="url(#violetGlow)"/>
     <rect width="256" height="256" fill="url(#cyanGlow)"/>
 
-    <path d="M166 82 A50 50 0 1 0 178 116 L178 136 L140 136"
+    <path d="M166 82 A50 50 0 1 0 178 112 L178 124 L140 124"
           fill="none" stroke="url(#letter)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M96 74 A50 50 0 0 1 146 66"
           fill="none" stroke="url(#shine)" stroke-width="2.6" stroke-linecap="round"/>
