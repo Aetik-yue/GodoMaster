@@ -329,9 +329,11 @@ installation_issue() {
         case "$path" in
             ""|/*|..|../*|*/../*|*/..|*\\*) ISSUE="unsafe managed path in receipt: $path"; return 1 ;;
         esac
-        for expected in "${paths[@]}"; do
-            [[ "$expected" != "$path" ]] || { ISSUE="duplicate managed path in receipt: $path"; return 1; }
-        done
+        if [[ ${#paths[@]} -gt 0 ]]; then
+            for expected in "${paths[@]}"; do
+                [[ "$expected" != "$path" ]] || { ISSUE="duplicate managed path in receipt: $path"; return 1; }
+            done
+        fi
         paths+=("$path")
         hashes+=("$hash")
     done <<< "$entries"
