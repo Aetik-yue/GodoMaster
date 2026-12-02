@@ -3,6 +3,7 @@
 <p align="center">
   <img src="icon.png" width="128" height="128" alt="GodoMaster"><br>
   <img src="https://img.shields.io/github/stars/aetik-yue/GodoMaster?style=flat-square&label=stars" alt="Stars">
+  <img src="https://github.com/Aetik-yue/GodoMaster/actions/workflows/ci.yml/badge.svg" alt="CI">
 </p>
 
 [**简体中文**](README.md) | **English**
@@ -201,6 +202,26 @@ The repository does not include an active `.mcp.json` and does not enable MCP au
 
 The MCP also exposes catalog, version, version-gates, reference, and checklist resources, plus intake, implement-with-evidence, review-change, and acceptance-report prompts. Static inspection is a heuristic precheck, not a substitute for Godot parser, import, runtime, test, or export validation.
 
+## Testing
+
+Run from the repository root:
+
+```bash
+# Skill routing, version, link, and logo validation
+node scripts/validate-skill.mjs
+
+# Shell installer regression tests
+bash tests/install.test.sh
+
+# MCP typecheck, build, and 31 tests
+cd mcp
+npm ci
+npm run check
+npm pack --dry-run
+```
+
+GitHub Actions runs skill validation, installer regressions, ShellCheck, MCP tests, and package checks on Ubuntu, macOS, and Windows.
+
 ## Structure
 
 ```text
@@ -218,12 +239,14 @@ GodoMaster/
 ├── .claude-plugin/
 │   ├── plugin.json               # Plugin configuration
 │   └── marketplace.json          # Marketplace listing configuration
-├── mcp/                          # Independent read-only stdio MCP subpackage
+├── mcp/                          # Independent read-only stdio MCP package
 │   ├── package.json              # Version matches skill.json
 │   ├── package-lock.json
 │   ├── README.md
 │   ├── LICENSE
-│   └── src/
+│   ├── data/                     # Search aliases and curated template metadata
+│   ├── src/                      # MCP server, index, tools, and safety layer
+│   └── test/                     # Unit, integration, and stdio smoke tests
 └── .claude/skills/godomaster/     # Single skill source
     ├── SKILL.md                  # Main skill (routing + quick reference)
     └── references/               # 22 detailed reference documents (00–21)

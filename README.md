@@ -3,6 +3,7 @@
 <p align="center">
   <img src="icon.png" width="128" height="128" alt="GodoMaster"><br>
   <img src="https://img.shields.io/github/stars/aetik-yue/GodoMaster?style=flat-square&label=stars" alt="Stars">
+  <img src="https://github.com/Aetik-yue/GodoMaster/actions/workflows/ci.yml/badge.svg" alt="CI">
 </p>
 
 [**English**](README.en.md) | **简体中文**
@@ -203,6 +204,26 @@ npm run build
 
 MCP 还提供 catalog、version、version-gates、reference、checklist resources，以及 intake、implement-with-evidence、review-change、acceptance-report prompts。静态检查是启发式预检，不能替代 Godot 解析、导入、运行、测试或导出验证。
 
+## 测试
+
+在仓库根目录运行：
+
+```bash
+# Skill 路由、版本、链接与 Logo 校验
+node scripts/validate-skill.mjs
+
+# Shell 安装器回归测试
+bash tests/install.test.sh
+
+# MCP 类型检查、构建与 31 项测试
+cd mcp
+npm ci
+npm run check
+npm pack --dry-run
+```
+
+GitHub Actions 在 Ubuntu、macOS 和 Windows 上运行 Skill 校验、安装器回归、ShellCheck、MCP 测试与打包检查。
+
 ## 项目结构
 
 ```text
@@ -225,7 +246,9 @@ GodoMaster/
 │   ├── package-lock.json
 │   ├── README.md
 │   ├── LICENSE
-│   └── src/
+│   ├── data/                     # 搜索别名与精选模板元数据
+│   ├── src/                      # MCP server、索引、工具与安全层
+│   └── test/                     # 单元、集成与 stdio 冒烟测试
 └── .claude/skills/godomaster/     # 唯一技能源
     ├── SKILL.md                  # 主技能（路由 + 快速参考）
     └── references/               # 22 个详细参考文档（00–21）
