@@ -55,8 +55,11 @@ export function resolveProjectRoot(explicitPath: string | undefined, config: Ser
     throw new Error("Project root must be an absolute path.");
   }
   const resolved = existingDirectory(selected, "Project root");
-  if (explicitPath && config.projectRoot && !config.allowProjectRootOverride) {
-    if (!isInsideRoot(config.projectRoot, resolved)) {
+  const configuredRoot = config.projectRoot
+    ? existingDirectory(config.projectRoot, "Configured project root")
+    : null;
+  if (explicitPath && configuredRoot && !config.allowProjectRootOverride) {
+    if (!isInsideRoot(configuredRoot, resolved)) {
       throw new Error("Project root escapes GODOMASTER_PROJECT_ROOT. Set GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1 to allow it.");
     }
   }

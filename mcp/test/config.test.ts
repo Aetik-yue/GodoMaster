@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -22,8 +23,8 @@ test("resolveProjectRoot keeps explicit paths inside the configured project sand
     allowProjectRootOverride: false,
   };
 
-  assert.equal(resolveProjectRoot(undefined, config), await realpath(root));
-  assert.equal(resolveProjectRoot(inside, config), await realpath(inside));
+  assert.equal(resolveProjectRoot(undefined, config), realpathSync(root));
+  assert.equal(resolveProjectRoot(inside, config), realpathSync(inside));
   assert.throws(
     () => resolveProjectRoot(outside, config),
     /Project root escapes GODOMASTER_PROJECT_ROOT/,
@@ -43,7 +44,7 @@ test("resolveProjectRoot allows an explicit outside path only when override is e
     allowProjectRootOverride: true,
   };
 
-  assert.equal(resolveProjectRoot(outside, config), await realpath(outside));
+  assert.equal(resolveProjectRoot(outside, config), realpathSync(outside));
 });
 
 test("resolveConfig enables project-root override only for the explicit 1 switch", async (t) => {
