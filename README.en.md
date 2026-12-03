@@ -56,14 +56,14 @@ The first command registers this repository as a marketplace. The second install
 Pin the current release tag:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
-  | bash -s -- --ref v2.1.0
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
+  | bash -s -- --ref v2.2.0
 ```
 
 Pin a full commit SHA:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
   | bash -s -- --ref <full-commit-sha>
 ```
 
@@ -79,12 +79,12 @@ Examples:
 
 ```bash
 # Check the installation status for the pinned tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
-  | bash -s -- --ref v2.1.0 --check
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
+  | bash -s -- --ref v2.2.0 --check
 
 # Force reinstall the pinned tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
-  | bash -s -- --ref v2.1.0 --force
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
+  | bash -s -- --ref v2.2.0 --force
 ```
 
 ### Manual Copy
@@ -168,7 +168,7 @@ Once configured, the Agent will consult these references when answering Godot qu
 
 ## MCP Integration (Optional, Read-only stdio MVP)
 
-The repository includes an independent `mcp/` subpackage that exposes the GodoMaster knowledge base to MCP clients over stdio. This MVP is read-only: it does not launch Godot, execute project code, run tests, import resources, or write project files. Plugin marketplace installation does not automatically install, configure, or enable this MCP server; client configuration is a deliberate user action.
+The repository includes an independent `mcp/` subpackage that exposes the GodoMaster knowledge base to MCP clients over stdio. It is read-only: it does not launch the Godot editor or a project, execute project code, run tests, import resources, or write project files. When a Godot path is explicitly configured, detect may perform a bounded version probe with the fixed `--version` argument; it never loads the project. Plugin marketplace installation does not automatically install, configure, or enable this MCP server; client configuration is a deliberate user action.
 
 ### Build and Configure
 
@@ -185,6 +185,9 @@ Use [.mcp.json.example](.mcp.json.example) as a template, merge `mcpServers.godo
 - `command` uses `node`;
 - `args[0]` points to the absolute path `.../GodoMaster/mcp/dist/index.js`;
 - `env.GODOMASTER_SKILL_ROOT` points to the canonical skill directory `.../GodoMaster/.claude/skills/godomaster`.
+- Optional `env.GODOMASTER_GODOT_PATH` explicitly selects the absolute path of a Godot executable; the example uses a placeholder path, so delete the key when it is not needed. It must resolve to a regular file outside the project root, and the probe uses only the fixed `--version` argument without loading the project.
+- Optional `env.GODOMASTER_PROJECT_ROOT` fixes the default project root and acts as the static-inspection sandbox boundary; explicit `projectRoot` values cannot escape it by default.
+- Escaping that boundary requires explicitly setting `env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`; it is disabled by default.
 
 The repository does not include an active `.mcp.json` and does not enable MCP automatically. See [mcp/README.md](mcp/README.md) for full configuration, security boundaries, and troubleshooting.
 
@@ -196,31 +199,34 @@ The repository does not include an active `.mcp.json` and does not enable MCP au
 | `godomaster_search_knowledge` | Search canonical references with deterministic lexical matching |
 | `godomaster_get_reference` | Read a reference overview, section, checklist, or full document |
 | `godomaster_get_version_info` | Query release metadata, Godot version gates, and validation evidence |
+| `godomaster_detect_godot` | Detect project configuration and version context read-only, without launching a Godot project |
 | `godomaster_inspect_project_static` | Perform read-only static checks on a Godot project |
 | `godomaster_plan_acceptance` | Build an acceptance plan from canonical checklists |
 | `godomaster_generate_code` | Return a code template with source and constraints without writing files |
 
-The MCP also exposes catalog, version, version-gates, reference, and checklist resources, plus intake, implement-with-evidence, review-change, and acceptance-report prompts. Static inspection is a heuristic precheck, not a substitute for Godot parser, import, runtime, test, or export validation.
+The MCP exposes catalog, version, version-gates, reference, full-reference, section-reference, and checklist resources, plus intake, implement-with-evidence, review-change, and acceptance-report prompts. `godomaster_get_reference` supports `overview`, `checklist`, `section`, and `full`; static-audit clients should prefer `coverage`, while the duplicate `stats` fields are deprecated but retained for compatibility. Every successful tool response guarantees `schemaVersion: 1`, `structuredContent` matching its advertised output schema, and equivalent JSON text. Code templates are GDScript-oriented. After editing canonical references, restart the MCP process or refresh the index fingerprint. Both detect and static inspection are read-only prechecks, not substitutes for Godot parser, import, runtime, test, or export validation.
 
 ## Testing
 
 Run from the repository root:
 
 ```bash
-# Skill routing, version, link, and logo validation
+# Skill routing, SemVer, version matrix, lockfile, README tag, CHANGELOG, link, and logo validation
 node scripts/validate-skill.mjs
 
 # Shell installer regression tests
 bash tests/install.test.sh
 
-# MCP typecheck, build, and 31 tests
+# MCP typecheck, build, and tests
 cd mcp
 npm ci
 npm run check
 npm pack --dry-run
 ```
 
-GitHub Actions runs skill validation, installer regressions, ShellCheck, MCP tests, and package checks on Ubuntu, macOS, and Windows.
+`npm pack --dry-run` checks package contents; actual packed installation and stdio smoke tests must run in an isolated directory as described in [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md), not stop at a dry-run. See [MIGRATION.md](MIGRATION.md) for upgrade and rollback steps.
+
+GitHub Actions runs skill validation, installer regressions, MCP tests, and real packed-install/stdio smoke checks on Ubuntu, macOS, and Windows; ShellCheck runs separately on Ubuntu.
 
 ## Structure
 
@@ -232,6 +238,10 @@ GodoMaster/
 ├── README.en-US.md               # Compatibility entry for English documentation
 ├── CLAUDE.md                     # Project guidance
 ├── CHANGELOG.md                  # Release notes
+├── MIGRATION.md                  # Upgrade and rollback guide
+├── RELEASE_CHECKLIST.md          # Release quality gates
+├── scripts/
+│   └── validate-skill.mjs        # Structure and release governance validation
 ├── LICENSE                       # MIT license
 ├── install.sh                    # Shell installer
 ├── .mcp.json.example             # MCP stdio template (not enabled automatically)

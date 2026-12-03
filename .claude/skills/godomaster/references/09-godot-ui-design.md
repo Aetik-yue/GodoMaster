@@ -221,38 +221,56 @@ signal dialog_finished
 
 var dialog_queue: Array[Dictionary] = []
 var is_typing := false
+var is_active := false
 var type_speed := 0.03
+var _advance_requested := false
 
 func show_dialog(speaker: String, text: String) -> void:
-    name_label.text = speaker
-    text_label.visible_characters = 0
-    text_label.text = text
-    visible = true
-    is_typing = true
+    dialog_queue.append({"speaker": speaker, "text": text})
+    if not is_active:
+        _run_dialog_queue()
 
-    for i in text.length():
-        text_label.visible_characters = i + 1
-        await get_tree().create_timer(type_speed).timeout
-        if not is_typing:
-            text_label.visible_characters = -1
-            break
+func _run_dialog_queue() -> void:
+    is_active = true
+    while not dialog_queue.is_empty():
+        var next: Dictionary = dialog_queue.pop_front()
+        var text := str(next.get("text", ""))
+        name_label.text = str(next.get("speaker", ""))
+        text_label.visible_characters = 0
+        text_label.text = text
+        visible = true
+        continue_indicator.visible = false
+        is_typing = true
 
-    is_typing = false
-    continue_indicator.visible = true
+        for i in text.length():
+            text_label.visible_characters = i + 1
+            await get_tree().create_timer(type_speed).timeout
+            if not is_typing:
+                break
+
+        is_typing = false
+        text_label.visible_characters = -1
+        continue_indicator.visible = true
+
+        _advance_requested = false
+        while not _advance_requested:
+            await get_tree().process_frame
+        _advance_requested = false
+
+    is_active = false
+    visible = false
+    dialog_finished.emit()
 
 func _input(event: InputEvent) -> void:
-    if not visible:
+    if not visible or not event.is_action_pressed("interact"):
         return
 
-    if event.is_action_pressed("interact"):
-        if is_typing:
-            is_typing = false  # skip typing
-        elif dialog_queue.size() > 0:
-            var next := dialog_queue.pop_front()
-            show_dialog(next.speaker, next.text)
-        else:
-            visible = false
-            dialog_finished.emit()
+    if is_typing:
+        is_typing = false  # skip typing
+        text_label.visible_characters = -1
+        continue_indicator.visible = true
+    else:
+        _advance_requested = true
 ```
 
 ### Dialog with Choices
@@ -320,18 +338,32 @@ func _on_slot_clicked(index: int) -> void:
 ## Progress Bars
 
 ### Health Bar
+
+Bind this to the canonical `HealthComponent` from [Godot Nodes & Scenes](04-godot-nodes-scenes.md#health-component). Kill the previous tween before starting a new one so rapid health changes do not compete, and guard against a zero maximum.
+
 ```gdscript
 extends TextureProgressBar
 
 @onready var label := $Label
 
+var _health_tween: Tween
+
 func update_health(current: int, max_val: int) -> void:
-    max_value = max_val
-    value = current
     label.text = "%d / %d" % [current, max_val]
 
-    # Color based on percentage
-    var pct := float(current) / float(max_val)
+    if max_val <= 0:
+        max_value = 0.0
+        value = 0.0
+        if _health_tween and _health_tween.is_valid():
+            _health_tween.kill()
+        tint_progress = Color.RED
+        return
+
+    var old_ratio := value / max_value if max_value > 0.0 else 0.0
+    max_value = max_val
+    value = old_ratio * max_value
+    var target_value := clampf(float(current), min_value, max_value)
+    var pct := target_value / max_value
     if pct > 0.5:
         tint_progress = Color.GREEN
     elif pct > 0.25:
@@ -339,9 +371,11 @@ func update_health(current: int, max_val: int) -> void:
     else:
         tint_progress = Color.RED
 
-    # Animate change
-    var tween := create_tween()
-    tween.tween_property(self, "value", current, 0.3)
+    if _health_tween and _health_tween.is_valid():
+        _health_tween.kill()
+    _health_tween = create_tween()
+    _health_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+    _health_tween.tween_property(self, "value", target_value, 0.3)
 ```
 
 ## UI Animation
@@ -401,6 +435,7 @@ func _on_unhover() -> void:
 - [Workflow & Versioning](00-workflow-and-versioning.md)
 - [Godot Nodes & Scenes](04-godot-nodes-scenes.md)
 - [Godot Animation](08-godot-animation.md)
+- [Godot Architecture & Tooling](18-godot-architecture-tooling.md)
 - [Godot Input System](11-godot-input-system.md)
 - [Godot Localization](19-godot-localization.md)
 

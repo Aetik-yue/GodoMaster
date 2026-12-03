@@ -40,6 +40,18 @@ function findingIds(output: Awaited<ReturnType<typeof inspectProjectStatic>>): s
   return output.findings.map((finding) => finding.ruleId);
 }
 
+function assertSummaryMatchesFindings(
+  output: Awaited<ReturnType<typeof inspectProjectStatic>>,
+): void {
+  const expected = { pass: 0, fail: 0, warn: 0, info: 0 };
+  for (const finding of output.findings) expected[finding.status] += 1;
+  assert.deepEqual(output.summary, expected);
+  assert.equal(
+    Object.values(output.summary).reduce((total, count) => total + count, 0),
+    output.findings.length,
+  );
+}
+
 test("static audit reports missing project, main scene, autoload, preload, and ExtResource paths", async (t) => {
   const root = await makeProject(t);
   await put(
@@ -69,6 +81,9 @@ test("static audit reports missing project, main scene, autoload, preload, and E
   assert.ok(findingIds(output).includes("project.autoload.missing"));
   assert.ok(findingIds(output).includes("resource.load.missing"));
   assert.ok(findingIds(output).includes("scene.ext_resource.missing"));
+  assertSummaryMatchesFindings(output);
+  assert.equal(output.omittedFindingCount, 0);
+  assert.equal(output.coverage.resultLimitReached, false);
   assert.equal(output.execution.godotInvoked, false);
   assert.equal(output.execution.testsRun, false);
 });
@@ -79,6 +94,30 @@ test("static audit reports a missing project.godot without throwing", async (t) 
   assert.ok(findingIds(output).includes("project.godot.missing"));
   assert.equal(output.findings.some((finding) => finding.ruleId === "project.godot.missing" && finding.status === "fail"), true);
   assert.equal(output.execution.godotInvoked, false);
+});
+
+test("static audit accepts only config_version 5 and warns for newer versions", async (t) => {
+  const root = await makeProject(t);
+  const cases = [
+    { value: "5", ruleId: "project.godot.config", status: "pass" },
+    { value: "4", ruleId: "project.godot.config_version", status: "fail" },
+    { value: "6", ruleId: "project.godot.config_version", status: "warn" },
+    { value: "five", ruleId: "project.godot.config_version", status: "fail" },
+  ] as const;
+
+  for (const entry of cases) {
+    await put(root, "project.godot", `config_version=${entry.value}\n`);
+    const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+    assert.equal(output.findings.find((finding) => finding.ruleId === entry.ruleId)?.status, entry.status, entry.value);
+  }
+});
+
+test("static audit declares GDScript-oriented limitations and excludes C#", async (t) => {
+  const root = await makeProject(t);
+  await put(root, "project.godot", "config_version=5\n");
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+  assert.equal(output.limitations.some((limitation) => limitation.includes("GDScript-oriented")), true);
+  assert.equal(output.limitations.some((limitation) => limitation.includes("C#")), true);
 });
 
 test("static audit degrades dynamic resource and scene paths to warnings", async (t) => {
@@ -127,20 +166,55 @@ test("static audit detects duplicate class_name declarations but ignores comment
   assert.match(duplicates[0]?.evidence ?? "", /scripts\/a\.gd:1/);
 });
 
-test("static audit detects shader_type fog with Compatibility and passes with Forward+", async (t) => {
+test("static audit enforces fog renderer compatibility only when shader use is proven", async (t) => {
   const root = await makeProject(t);
   await put(root, "project.godot", 'config_version=5\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n');
   await put(root, "shaders/fog.gdshader", "shader_type spatial;\nrender_mode unshaded;\n");
   await put(root, "shaders/custom_fog.gdshader", "shader_type fog;\n\nvoid fog():\n    ALBEDO = vec3(0.8);\n");
+  await put(root, "shaders/unused_fog.gdshader", "shader_type fog;\n\nvoid fog():\n    ALBEDO = vec3(0.2);\n");
+  await put(
+    root,
+    "scenes/fog.tscn",
+    '[gd_scene format=3]\n\n[ext_resource type="Shader" path="res://shaders/custom_fog.gdshader" id="1"]\n',
+  );
 
   const compatibility = await inspectProjectStatic(root, emptyIndex(), "4.4");
-  const conflict = compatibility.findings.find((finding) => finding.ruleId === "renderer.shader_fog");
+  const conflict = compatibility.findings.find(
+    (finding) => finding.ruleId === "renderer.shader_fog" && finding.file === "shaders/custom_fog.gdshader",
+  );
   assert.equal(conflict?.status, "fail");
   assert.match(conflict?.message ?? "", /Compatibility|gl_compatibility/);
+  const unused = compatibility.findings.find(
+    (finding) => finding.ruleId === "renderer.shader_fog" && finding.file === "shaders/unused_fog.gdshader",
+  );
+  assert.equal(unused?.status, "info");
+  assert.match(unused?.message ?? "", /no static resource reference proves it is used/);
 
   await put(root, "project.godot", 'config_version=5\n\n[rendering]\nrenderer/rendering_method="forward_plus"\n');
   const forward = await inspectProjectStatic(root, emptyIndex(), "4.4");
-  assert.equal(forward.findings.find((finding) => finding.ruleId === "renderer.shader_fog")?.status, "pass");
+  assert.equal(
+    forward.findings.find(
+      (finding) => finding.ruleId === "renderer.shader_fog" && finding.file === "shaders/custom_fog.gdshader",
+    )?.status,
+    "pass",
+  );
+});
+
+test("static audit does not assume Forward+ when the renderer is unknown", async (t) => {
+  const root = await makeProject(t);
+  await put(root, "project.godot", "config_version=5\n");
+  await put(root, "shaders/custom_fog.gdshader", "shader_type fog;\n\nvoid fog():\n    ALBEDO = vec3(0.8);\n");
+  await put(
+    root,
+    "scenes/fog.tscn",
+    '[gd_scene format=3]\n\n[ext_resource type="Shader" path="res://shaders/custom_fog.gdshader" id="1"]\n',
+  );
+
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+  const fog = output.findings.find((finding) => finding.ruleId === "renderer.shader_fog");
+  assert.equal(fog?.status, "warn");
+  assert.equal(fog?.evidence, "rendering_method=unknown");
+  assert.match(fog?.message ?? "", /missing or unrecognized/);
 });
 
 test("static audit enforces the file-count limit", async (t) => {
@@ -162,6 +236,55 @@ test("static audit enforces the file-count limit", async (t) => {
   assert.equal(output.stats.truncated, true);
   assert.ok(findingIds(output).includes("audit.file_limit"));
   assert.equal(output.stats.filesScanned <= 2_000, true);
+  assert.equal(output.coverage.filesScanned, output.stats.filesScanned);
+  assert.equal(output.coverage.filesSkipped, output.stats.filesSkipped);
+  assert.equal(output.coverage.truncated, true);
+  assertSummaryMatchesFindings(output);
+});
+
+test("static audit includes the result-limit warning inside the 500-finding cap", async (t) => {
+  const root = await makeProject(t);
+  await put(root, "project.godot", "config_version=5\n");
+  await put(
+    root,
+    "scripts/many.gd",
+    Array.from(
+      { length: 510 },
+      (_, index) => `preload("res://missing_${index}.tscn")`,
+    ).join("\n"),
+  );
+
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+
+  assert.ok(output.findings.length <= 500);
+  assert.equal(output.findings.at(-1)?.ruleId, "audit.result_limit");
+  assert.equal(output.findings.at(-1)?.status, "warn");
+  assert.ok(output.omittedFindingCount > 0);
+  assert.equal(output.coverage.resultLimitReached, true);
+  assert.equal(output.coverage.truncated, true);
+  assert.equal(output.stats.truncated, true);
+  assertSummaryMatchesFindings(output);
+});
+
+test("static audit character budget includes the result-limit warning", async (t) => {
+  const root = await makeProject(t);
+  await put(root, "project.godot", "config_version=5\n");
+  const dynamicArgument = `"res://scenes/" + "${"x".repeat(120)}" + ".tscn"`;
+  await put(
+    root,
+    "scripts/dynamic.gd",
+    Array.from({ length: 120 }, () => `load(${dynamicArgument})`).join("\n"),
+  );
+
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+
+  assert.ok(output.findings.length < 500);
+  assert.equal(output.findings.at(-1)?.ruleId, "audit.result_limit");
+  assert.ok(output.omittedFindingCount > 0);
+  assert.equal(output.coverage.resultLimitReached, true);
+  assert.equal(output.coverage.truncated, true);
+  assert.ok(JSON.stringify(output.findings).length <= 24_000);
+  assertSummaryMatchesFindings(output);
 });
 
 test("static audit does not follow escaping paths or inspect blocked and binary content", async (t) => {
@@ -180,7 +303,7 @@ test("static audit does not follow escaping paths or inspect blocked and binary 
   assert.ok(output.stats.filesSkipped >= 2);
 });
 
-test("static audit checks version-sensitive APIs and ignores commented or quoted load calls", async (t) => {
+test("static audit requires an exact engineVersion for pass/fail API checks", async (t) => {
   const root = await makeProject(t);
   await put(
     root,
@@ -200,9 +323,22 @@ test("static audit checks version-sensitive APIs and ignores commented or quoted
 
   const inferred = await inspectProjectStatic(root, emptyIndex());
   const versionFinding = inferred.findings.find((finding) => finding.ruleId === "version.sensitive_api");
-  assert.equal(versionFinding?.status, "fail");
-  assert.match(versionFinding?.message ?? "", /4\.3/);
+  assert.equal(versionFinding?.status, "info");
+  assert.match(versionFinding?.message ?? "", /exact engineVersion was not supplied/);
+  assert.match(versionFinding?.message ?? "", /minimum\/target version/);
   assert.equal(inferred.findings.some((finding) => finding.ruleId.startsWith("resource.")), false);
+
+  await put(
+    root,
+    "project.godot",
+    'config_version=5\n\n[application]\nconfig/features=PackedStringArray("4.4", "GL Compatibility")\n',
+  );
+  const invalid = await inspectProjectStatic(root, emptyIndex(), "not-a-version");
+  assert.equal(invalid.findings.find((finding) => finding.ruleId === "version.engine_version.invalid")?.status, "warn");
+  assert.equal(invalid.findings.find((finding) => finding.ruleId === "version.sensitive_api")?.status, "info");
+
+  const older = await inspectProjectStatic(root, emptyIndex(), "4.3-stable");
+  assert.equal(older.findings.find((finding) => finding.ruleId === "version.sensitive_api")?.status, "fail");
 
   const overridden = await inspectProjectStatic(root, emptyIndex(), "4.4.1-stable");
   assert.equal(overridden.findings.find((finding) => finding.ruleId === "version.sensitive_api")?.status, "pass");
@@ -244,15 +380,34 @@ test("static audit ignores fog shader declarations inside comments", async (t) =
   assert.equal(output.findings.some((finding) => finding.ruleId === "renderer.shader_fog"), false);
 });
 
-test("static audit validates gitignore coverage and export preset sections", async (t) => {
+test("static audit accepts valid .godot gitignore patterns and validates export presets", async (t) => {
   const root = await makeProject(t);
   await put(root, "project.godot", "config_version=5\n");
-  await put(root, ".gitignore", ".godot/\n*.import\nexport_presets.cfg\n");
   await put(root, "export_presets.cfg", "[preset.0]\n\n[preset.1]\n");
+  const godotPatterns = [
+    ".godot",
+    ".godot/",
+    "/.godot",
+    "/.godot/",
+    "**/.godot",
+    "**/.godot/",
+    ".godot/*",
+    ".godot/**",
+    "**/.godot/*",
+    "**/.godot/**",
+  ];
+
+  for (const pattern of godotPatterns) {
+    await put(root, ".gitignore", `${pattern}\n*.import\nexport_presets.cfg\n`);
+    const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+    assert.equal(output.findings.find((finding) => finding.ruleId === "project.gitignore")?.status, "pass", pattern);
+  }
+
+  await put(root, ".gitignore", "!.godot/\n*.import\nexport_presets.cfg\n");
+  const negated = await inspectProjectStatic(root, emptyIndex(), "4.4");
+  assert.equal(negated.findings.find((finding) => finding.ruleId === "project.gitignore")?.status, "warn");
 
   const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
-
-  assert.equal(output.findings.find((finding) => finding.ruleId === "project.gitignore")?.status, "pass");
   const presets = output.findings.find((finding) => finding.ruleId === "project.export_presets");
   assert.equal(presets?.status, "pass");
   assert.match(presets?.message ?? "", /2 export preset/);

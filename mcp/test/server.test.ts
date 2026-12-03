@@ -35,7 +35,7 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
     script: await hashFile(join(projectRoot, "player.gd")),
   };
 
-  const client = new Client({ name: "godomaster-mcp-test", version: "2.1.0" });
+  const client = new Client({ name: "godomaster-mcp-test", version: "2.2.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -57,6 +57,7 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
       "godomaster_search_knowledge",
       "godomaster_get_reference",
       "godomaster_get_version_info",
+      "godomaster_detect_godot",
       "godomaster_inspect_project_static",
       "godomaster_plan_acceptance",
       "godomaster_generate_code",
@@ -86,7 +87,24 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
       name: "godomaster_get_version_info",
       arguments: { engineVersion: "4.4.1-stable", capability: "export_storage" },
     });
-    assert.equal(structured(version).release.version, "2.1.0");
+    assert.equal(structured(version).release.version, "2.2.0");
+
+    const manualDetection = await client.callTool({
+      name: "godomaster_detect_godot",
+      arguments: { engineVersion: "4.4.1.stable.official.abc12345" },
+    });
+    const manualData = structured(manualDetection);
+    assert.equal(manualData.engine.status, "manual");
+    assert.equal(manualData.engine.source, "user_supplied");
+    assert.equal(manualData.engine.normalizedVersion, "4.4.1");
+    assert.equal(manualData.engine.godotInvoked, false);
+    assert.equal(manualData.projectCodeExecuted, false);
+
+    const unconfiguredDetection = await client.callTool({
+      name: "godomaster_detect_godot",
+      arguments: {},
+    });
+    assert.equal(structured(unconfiguredDetection).engine.status, "not_configured");
 
     const audit = await client.callTool({
       name: "godomaster_inspect_project_static",
@@ -113,16 +131,41 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
     const resources = await client.listResources();
     assert.ok(resources.resources.some((resource) => resource.uri === "godomaster://catalog"));
     assert.ok(resources.resources.some((resource) => resource.uri === "godomaster://reference/14-godot-file-io"));
+    assert.ok(resources.resources.some((resource) => resource.uri === "godomaster://reference/14-godot-file-io/full"));
 
     const resource = await client.readResource({ uri: "godomaster://reference/14-godot-file-io" });
     const firstContent = resource.contents[0];
     assert.ok(firstContent && "text" in firstContent);
     assert.match(firstContent.text, /Save/);
 
+    const fullResource = await client.readResource({ uri: "godomaster://reference/14-godot-file-io/full" });
+    const fullContent = fullResource.contents[0];
+    assert.ok(fullContent && "text" in fullContent);
+    const fullData = JSON.parse(fullContent.text);
+    assert.equal(fullData.schemaVersion, 1);
+    assert.equal(fullData.part, "full");
+    assert.equal(fullData.truncated, false);
+    assert.equal(fullData.referenceId, "14-godot-file-io");
+
+    const checklistResource = await client.readResource({ uri: "godomaster://checklists/14-godot-file-io" });
+    const checklistContent = checklistResource.contents[0];
+    assert.ok(checklistContent && "text" in checklistContent);
+    const checklistData = JSON.parse(checklistContent.text);
+    assert.equal(checklistData.schemaVersion, 1);
+    assert.equal(checklistData.referenceId, "14-godot-file-io");
+    assert.ok(Array.isArray(checklistData.items));
+
     const prompts = await client.listPrompts();
     assert.ok(prompts.prompts.some((prompt) => prompt.name === "godomaster_intake"));
     const prompt = await client.getPrompt({ name: "godomaster_acceptance_report", arguments: { task: "Save migration" } });
     assert.equal(prompt.messages[0]?.role, "user");
+
+    const badReference = await client.callTool({
+      name: "godomaster_get_reference",
+      arguments: { referenceId: "missing" },
+    });
+    assert.equal(badReference.isError, true);
+    assert.match(badReference.content[0]?.type === "text" ? badReference.content[0].text : "", /Unknown reference/);
 
     await assert.rejects(() => client.callTool({ name: "godomaster_unknown", arguments: {} }));
   } finally {

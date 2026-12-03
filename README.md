@@ -56,14 +56,14 @@
 固定到当前发布 tag：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
-  | bash -s -- --ref v2.1.0
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
+  | bash -s -- --ref v2.2.0
 ```
 
 固定到完整 commit SHA：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
   | bash -s -- --ref <full-commit-sha>
 ```
 
@@ -79,12 +79,12 @@ curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install
 
 ```bash
 # 只检查固定 tag 的安装状态
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
-  | bash -s -- --ref v2.1.0 --check
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
+  | bash -s -- --ref v2.2.0 --check
 
 # 强制重新安装固定 tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
-  | bash -s -- --ref v2.1.0 --force
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
+  | bash -s -- --ref v2.2.0 --force
 ```
 
 ### 手动复制
@@ -170,7 +170,7 @@ cp -R .claude/skills/godomaster "$HOME/.claude/skills/"
 
 ## MCP 集成（可选，只读 stdio MVP）
 
-仓库提供独立的 `mcp/` 子包，通过 stdio 向 MCP 客户端暴露 GodoMaster 知识库。该 MVP 只读：不启动 Godot、不执行项目代码、不运行测试、不导入资源，也不写入任何项目文件。插件市场安装不会自动安装、配置或启用此 MCP；需要用户手动配置客户端。
+仓库提供独立的 `mcp/` 子包，通过 stdio 向 MCP 客户端暴露 GodoMaster 知识库。该服务只读：不启动 Godot 编辑器或项目、不执行项目代码、不运行测试、不导入资源，也不写入任何项目文件。`detect` 在显式配置 Godot 路径时，最多以固定 `--version` 参数做受限版本探测，不加载项目。插件市场安装不会自动安装、配置或启用此 MCP；需要用户手动配置客户端。
 
 ### 构建与配置
 
@@ -187,6 +187,9 @@ npm run build
 - `command` 使用 `node`；
 - `args[0]` 指向绝对路径 `.../GodoMaster/mcp/dist/index.js`；
 - `env.GODOMASTER_SKILL_ROOT` 指向 canonical skill 目录 `.../GodoMaster/.claude/skills/godomaster`。
+- 可选 `env.GODOMASTER_GODOT_PATH` 显式指定 Godot 可执行文件的绝对路径；示例使用占位路径，不需要时请删除该键。路径必须解析为项目外的常规文件；探测仅使用固定 `--version` 参数，不加载项目。
+- 可选 `env.GODOMASTER_PROJECT_ROOT` 固定默认项目根目录，并作为静态检查的沙箱边界；显式 `projectRoot` 默认不得越界。
+- 如需允许越界，必须显式设置 `env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`，默认关闭。
 
 仓库不提供实际的 `.mcp.json`，也不会自动启用 MCP。完整配置、安全边界与排障说明见 [mcp/README.md](mcp/README.md)。
 
@@ -198,31 +201,34 @@ npm run build
 | `godomaster_search_knowledge` | 在 canonical 参考中做确定性关键词搜索 |
 | `godomaster_get_reference` | 读取参考概览、章节、清单或全文 |
 | `godomaster_get_version_info` | 查询版本、Godot 版本门禁与验证证据 |
+| `godomaster_detect_godot` | 只读检测项目配置与版本上下文，不启动 Godot 项目 |
 | `godomaster_inspect_project_static` | 对 Godot 项目执行只读静态检查 |
 | `godomaster_plan_acceptance` | 基于 canonical 清单生成验收计划 |
 | `godomaster_generate_code` | 返回带来源与约束的代码模板，不写文件 |
 
-MCP 还提供 catalog、version、version-gates、reference、checklist resources，以及 intake、implement-with-evidence、review-change、acceptance-report prompts。静态检查是启发式预检，不能替代 Godot 解析、导入、运行、测试或导出验证。
+MCP 提供 catalog、version、version-gates、reference、full-reference、section-reference、checklist resources，以及 intake、implement-with-evidence、review-change、acceptance-report prompts。`godomaster_get_reference` 支持 `overview`、`checklist`、`section`、`full`；静态检查结果优先读取 `coverage`，重复的 `stats` 字段已弃用但保留兼容。所有成功工具响应承诺包含 `schemaVersion: 1`、符合声明 output schema 的 `structuredContent`，以及等价 JSON 文本。代码模板以 GDScript 为主；修改 canonical 参考后必须重启 MCP 进程或刷新索引指纹。静态检查与 detect 都是只读预检，不能替代 Godot 解析、导入、运行、测试或导出验证。
 
 ## 测试
 
 在仓库根目录运行：
 
 ```bash
-# Skill 路由、版本、链接与 Logo 校验
+# Skill 路由、SemVer、版本矩阵、lockfile、README tag、CHANGELOG、链接与 Logo 校验
 node scripts/validate-skill.mjs
 
 # Shell 安装器回归测试
 bash tests/install.test.sh
 
-# MCP 类型检查、构建与 31 项测试
+# MCP 类型检查、构建与测试
 cd mcp
 npm ci
 npm run check
 npm pack --dry-run
 ```
 
-GitHub Actions 在 Ubuntu、macOS 和 Windows 上运行 Skill 校验、安装器回归、ShellCheck、MCP 测试与打包检查。
+`npm pack --dry-run` 检查包内容；实际 packed 安装与 stdio 冒烟必须按 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) 在隔离目录中验证，不能只依赖 dry-run。升级与回滚步骤见 [MIGRATION.md](MIGRATION.md)。
+
+GitHub Actions 在 Ubuntu、macOS 和 Windows 上运行 Skill 校验、安装器回归、MCP 测试与实际 packed 安装/stdio 冒烟；ShellCheck 在 Ubuntu 上单独运行。
 
 ## 项目结构
 
@@ -234,6 +240,10 @@ GodoMaster/
 ├── README.en-US.md               # 英文文档兼容入口
 ├── CLAUDE.md                     # 项目指引
 ├── CHANGELOG.md                  # 版本变更记录
+├── MIGRATION.md                  # 升级与回滚指南
+├── RELEASE_CHECKLIST.md          # 发布质量门禁
+├── scripts/
+│   └── validate-skill.mjs        # 结构与发布治理校验
 ├── LICENSE                       # MIT 许可证
 ├── install.sh                    # Shell 安装脚本
 ├── .mcp.json.example             # MCP stdio 配置模板（不会自动启用）

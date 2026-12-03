@@ -6,7 +6,8 @@
         "C:/absolute/path/to/GodoMaster/mcp/dist/index.js"
       ],
       "env": {
-        "GODOMASTER_SKILL_ROOT": "C:/absolute/path/to/GodoMaster/.claude/skills/godomaster"
+        "GODOMASTER_SKILL_ROOT": "C:/absolute/path/to/GodoMaster/.claude/skills/godomaster",
+        "GODOMASTER_GODOT_PATH": "C:/absolute/path/to/Godot/bin/Godot.exe"
       }
     }
   }

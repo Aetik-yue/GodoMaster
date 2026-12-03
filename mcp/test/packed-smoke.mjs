@@ -1,0 +1,232 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { createInterface } from "node:readline";
+import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
+
+const usage = "Usage: node test/packed-smoke.mjs <installed-package-dir> <canonical-skill-dir>";
+
+async function assertDirectory(path, label) {
+  const stats = await lstat(path);
+  assert.ok(stats.isDirectory(), `${label} is not a directory: ${path}`);
+}
+
+async function hashTree(root) {
+  const hash = createHash("sha256");
+  async function visit(relativePath) {
+    const absolutePath = relativePath ? join(root, relativePath) : root;
+    const stats = await lstat(absolutePath);
+    hash.update(`${relativePath || "."}\0${stats.isDirectory() ? "dir" : stats.isSymbolicLink() ? "link" : "file"}\0`);
+    if (stats.isDirectory()) {
+      const entries = await readdir(absolutePath);
+      entries.sort((left, right) => left.localeCompare(right));
+      for (const entry of entries) await visit(relativePath ? `${relativePath}/${entry}` : entry);
+    } else if (stats.isSymbolicLink()) {
+      hash.update(await readlink(absolutePath));
+    } else {
+      hash.update(await readFile(absolutePath));
+    }
+    hash.update("\0");
+  }
+  await visit("");
+  return hash.digest("hex");
+}
+
+async function main() {
+  const packageArg = process.argv[2];
+  const skillArg = process.argv[3];
+  assert.ok(packageArg && skillArg, usage);
+  assert.ok(isAbsolute(packageArg) && isAbsolute(skillArg), "Both arguments must be absolute paths.");
+  const packageDir = resolve(packageArg);
+  const skillDir = resolve(skillArg);
+  await assertDirectory(packageDir, "Installed package");
+  await assertDirectory(skillDir, "Canonical skill");
+  const serverEntry = join(packageDir, "dist", "index.js");
+  await lstat(serverEntry);
+
+  const packageJson = JSON.parse(await readFile(join(packageDir, "package.json"), "utf8"));
+  assert.equal(typeof packageJson.version, "string");
+
+  const unrelatedRoot = await mkdtemp(join(tmpdir(), "godomaster packed 无关 cwd "));
+  const projectRoot = join(unrelatedRoot, "项目 project");
+  await mkdir(projectRoot, { recursive: true });
+  await writeFile(join(projectRoot, "project.godot"), "config_version=5\n\n[application]\nconfig/name=\"Packed Smoke\"\n");
+
+  const beforeHash = await hashTree(skillDir);
+  const beforeProjectHash = await hashTree(projectRoot);
+  const env = { ...process.env };
+  for (const key of [
+    "GODOMASTER_PROJECT_ROOT",
+    "CLAUDE_PROJECT_DIR",
+    "GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE",
+    "GODOMASTER_GODOT_PATH",
+    "CLAUDE_PLUGIN_ROOT",
+  ]) delete env[key];
+  env.GODOMASTER_SKILL_ROOT = skillDir;
+
+  const child = spawn(process.execPath, [serverEntry], {
+    cwd: unrelatedRoot,
+    env,
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  child.stdin.setEncoding("utf8");
+  let resolveChildExit;
+  const childExit = new Promise((resolvePromise) => {
+    resolveChildExit = resolvePromise;
+  });
+  child.once("exit", () => resolveChildExit());
+  const stdout = createInterface({ input: child.stdout });
+  const pending = new Map();
+  let stderr = "";
+  let nextId = 1;
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk) => {
+    stderr = (stderr + chunk).slice(-16_384);
+  });
+  stdout.on("line", (line) => {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      return;
+    }
+    if (message.id === undefined || !pending.has(message.id)) return;
+    const entry = pending.get(message.id);
+    pending.delete(message.id);
+    clearTimeout(entry.timer);
+    if (message.error) entry.reject(new Error(`MCP error: ${JSON.stringify(message.error)}`));
+    else entry.resolve(message.result);
+  });
+  child.on("error", (error) => {
+    resolveChildExit();
+    for (const entry of pending.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(error);
+    }
+    pending.clear();
+  });
+  child.on("exit", (code, signal) => {
+    for (const entry of pending.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error(`MCP server exited early (${code ?? signal}): ${stderr}`));
+    }
+    pending.clear();
+  });
+
+  function request(method, params = {}) {
+    const id = nextId++;
+    return new Promise((resolvePromise, reject) => {
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`Timed out waiting for ${method}: ${stderr}`));
+      }, 20_000);
+      pending.set(id, { resolve: resolvePromise, reject, timer });
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    });
+  }
+
+  function notify(method, params = {}) {
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", method, params })}\n`);
+  }
+
+  function structured(result) {
+    assert.ok(result && result.structuredContent, `Missing structuredContent: ${JSON.stringify(result)}`);
+    return result.structuredContent;
+  }
+
+  try {
+    const initialized = await request("initialize", {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "godomaster-packed-smoke", version: "1.0.0" },
+    });
+    assert.equal(initialized.serverInfo.name, "godomaster");
+    assert.equal(initialized.serverInfo.version, packageJson.version);
+    notify("notifications/initialized");
+
+    const tools = await request("tools/list");
+    const names = tools.tools.map((tool) => tool.name);
+    for (const expected of [
+      "godomaster_catalog",
+      "godomaster_get_version_info",
+      "godomaster_get_reference",
+      "godomaster_detect_godot",
+    ]) assert.ok(names.includes(expected), `Missing tool: ${expected}`);
+
+    const catalog = structured(await request("tools/call", {
+      name: "godomaster_catalog",
+      arguments: { includeSections: true },
+    }));
+    assert.ok(catalog.references.length > 0);
+    assert.equal(catalog.templates.length, 6);
+    assert.match(catalog.stats.indexHash, /^[a-f0-9]{64}$/);
+    const saveReference = catalog.references.find((reference) => reference.id === "14-godot-file-io");
+    const saveSection = saveReference?.sections?.find((section) => section.heading === "Save/Load JSON Helpers");
+    assert.ok(saveSection?.id, "Packed catalog is missing the save helper section");
+
+    const version = structured(await request("tools/call", {
+      name: "godomaster_get_version_info",
+      arguments: {},
+    }));
+    assert.equal(version.release.version, packageJson.version);
+
+    const fullReference = await request("resources/read", {
+      uri: "godomaster://reference/14-godot-file-io/full",
+    });
+    const fullContent = fullReference.contents?.[0];
+    assert.ok(fullContent && typeof fullContent.text === "string");
+    const fullData = JSON.parse(fullContent.text);
+    assert.equal(fullData.schemaVersion, 1);
+    assert.equal(fullData.part, "full");
+    assert.equal(fullData.truncated, false);
+    assert.match(fullData.content, /Save/);
+
+    const sectionReference = await request("resources/read", {
+      uri: `godomaster://reference/14-godot-file-io/section/${encodeURIComponent(saveSection.id)}`,
+    });
+    const sectionContent = sectionReference.contents?.[0];
+    assert.ok(sectionContent && typeof sectionContent.text === "string");
+    const sectionData = JSON.parse(sectionContent.text);
+    assert.equal(sectionData.schemaVersion, 1);
+    assert.equal(sectionData.part, "section");
+    assert.equal(sectionData.sectionId, saveSection.id);
+    assert.match(sectionData.content, /func save_json/);
+    assert.equal(sectionData.truncated, false);
+
+    const detection = structured(await request("tools/call", {
+      name: "godomaster_detect_godot",
+      arguments: { projectRoot },
+    }));
+    assert.equal(detection.engine.status, "not_configured");
+    assert.equal(detection.engine.source, "none");
+    assert.equal(detection.engine.godotInvoked, false);
+    assert.equal(detection.projectCodeExecuted, false);
+    assert.equal(detection.projectFilesWrittenByServer, false);
+  } finally {
+    try {
+      child.stdin.end();
+      child.kill();
+      const forcedExit = setTimeout(() => child.kill("SIGKILL"), 2_000);
+      await childExit;
+      clearTimeout(forcedExit);
+    } catch {
+      // The process may already have exited after a failed request.
+    }
+    const afterHash = await hashTree(skillDir);
+    const afterProjectHash = await hashTree(projectRoot);
+    assert.equal(afterHash, beforeHash, "Packed MCP smoke must not modify the canonical skill tree.");
+    assert.equal(afterProjectHash, beforeProjectHash, "Packed MCP smoke must not modify project files.");
+    await rm(unrelatedRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+
+  console.log(`Packed stdio smoke passed: ${packageDir}`);
+  console.log(`Canonical skill SHA-256 tree hash: ${beforeHash}`);
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.stack : error);
+  process.exitCode = 1;
+});

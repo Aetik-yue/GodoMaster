@@ -25,14 +25,23 @@ Build modular, data-driven games using custom Resources, extend the editor with 
 In Godot, **Resources** are data containers that can hold properties and scripts, but have no visual presence on their own. They are the ideal way to implement modular, decoupled systems (e.g., inventory databases, item stats, character classes, dialogue structures).
 
 ### Defining a Custom Resource
+
+`ItemData` is the canonical item resource for this skill. Save/load and inventory documentation should link here rather than declare a second class with the same name.
+
 ```gdscript
 # res://scripts/resources/item_data.gd
 class_name ItemData
 extends Resource
 
+enum ItemType { CONSUMABLE, WEAPON, ARMOR, MATERIAL }
+
+@export var id: String = ""
 @export var name: String = "Generic Item"
+@export var description: String = ""
 @export var icon: Texture2D
 @export var max_stack: int = 99
+@export var price: int = 0
+@export var item_type: ItemType = ItemType.MATERIAL
 @export var damage: int = 0
 @export var is_usable: bool = false
 
@@ -410,6 +419,13 @@ script="plugin.gd"
 Always declare the minimum and maximum Godot version your plugin supports. Test with each new Godot release and update the compatibility range.
 
 ---
+
+## Related References
+
+- [GDScript Pro](03-gdscript-pro.md)
+- [Godot Nodes & Scenes](04-godot-nodes-scenes.md)
+- [Godot File I/O & Data Persistence](14-godot-file-io.md)
+- [Godot Testing](17-godot-testing.md)
 
 ## Verification Checklist
 

@@ -46,41 +46,72 @@ export interface VersionInfoOutput {
 }
 
 export function normalizeGodotVersion(input: string): string | null {
-  const match = /^(?:godot\s*)?v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[.-](?:stable|mono|official))?$/i.exec(
-    input.trim(),
-  );
-  if (!match) return null;
+  const match = /^(?:godot\s*)?v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(.*)$/i.exec(input.trim());
+  if (!match?.[1]) return null;
   const major = match[1];
   const minor = match[2];
   const patch = match[3];
-  if (!major) return null;
-  return minor ? `${major}.${minor}${patch ? `.${patch}` : ""}` : major;
+  const suffix = (match[4] ?? "").trim().toLowerCase().replace(/^[.-]/, "");
+  const numeric = minor ? `${major}.${minor}${patch ? `.${patch}` : ""}` : major;
+  if (!suffix) return numeric;
+
+  // Stable build/channel decorations do not change the semantic engine version.
+  if (/^(?:stable|mono|official|stable\.mono|stable\.official|stable\.official\.hash|stable\.steam|stable\.steam\.hash|(?:stable\.)?(?:official|steam)\.[0-9a-f]{8,64})$/.test(suffix)) {
+    return numeric;
+  }
+  const prerelease = /^(dev|alpha|beta|rc)(\d*)$/.exec(suffix);
+  if (prerelease?.[1]) return `${numeric}.${prerelease[1]}${prerelease[2] ?? ""}`;
+  return null;
+}
+
+export function isGodotVersionPrerelease(version: string): boolean {
+  const normalized = normalizeGodotVersion(version);
+  return normalized !== null && /\.(?:dev|alpha|beta|rc)\d*$/.test(normalized);
 }
 
 export function parseGodotVersion(input: string): GodotVersion | null {
   const normalized = normalizeGodotVersion(input);
   if (!normalized) return null;
-  const parts = normalized.split(".").map(Number);
+  const match = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(normalized);
+  if (!match?.[1]) return null;
   return {
-    major: parts[0] ?? 0,
-    minor: parts[1] ?? 0,
-    patch: parts[2] ?? 0,
+    major: Number(match[1]),
+    minor: Number(match[2] ?? 0),
+    patch: Number(match[3] ?? 0),
   };
 }
 
 export function compareGodotVersions(left: string, right: string): number | null {
-  const a = parseGodotVersion(left);
-  const b = parseGodotVersion(right);
+  const normalizedLeft = normalizeGodotVersion(left);
+  const normalizedRight = normalizeGodotVersion(right);
+  const a = parseGodotVersion(normalizedLeft ?? "");
+  const b = parseGodotVersion(normalizedRight ?? "");
   if (!a || !b) return null;
   if (a.major !== b.major) return a.major < b.major ? -1 : 1;
   if (a.minor !== b.minor) return a.minor < b.minor ? -1 : 1;
   if (a.patch !== b.patch) return a.patch < b.patch ? -1 : 1;
-  return 0;
+
+  const aPrerelease = /\.(dev|alpha|beta|rc)(\d*)$/.exec(normalizedLeft ?? "");
+  const bPrerelease = /\.(dev|alpha|beta|rc)(\d*)$/.exec(normalizedRight ?? "");
+  if (!aPrerelease && !bPrerelease) return 0;
+  if (!aPrerelease) return 1;
+  if (!bPrerelease) return -1;
+  const order: Record<string, number> = { dev: 0, alpha: 1, beta: 2, rc: 3 };
+  const aRank = order[aPrerelease[1] ?? ""] ?? 0;
+  const bRank = order[bPrerelease[1] ?? ""] ?? 0;
+  if (aRank !== bRank) return aRank < bRank ? -1 : 1;
+  const aNumber = Number(aPrerelease[2] || 0);
+  const bNumber = Number(bPrerelease[2] || 0);
+  return aNumber === bNumber ? 0 : aNumber < bNumber ? -1 : 1;
 }
 
 export function versionSupports(engineVersion: string, minimumVersion: string): boolean | null {
   const comparison = compareGodotVersions(engineVersion, minimumVersion);
-  return comparison === null ? null : comparison >= 0;
+  if (comparison === null) return null;
+  if (isGodotVersionPrerelease(engineVersion) && !isGodotVersionPrerelease(minimumVersion)) {
+    return false;
+  }
+  return comparison >= 0;
 }
 
 export function parseDocumentationRange(text: string): { min: string; max: string } | null {
@@ -139,16 +170,25 @@ function assessCapability(capability: Capability, engineVersion: string | null):
   };
 }
 
+function compareGodotSeries(left: string, right: string): number | null {
+  const a = parseGodotVersion(left);
+  const b = parseGodotVersion(right);
+  if (!a || !b) return null;
+  if (a.major !== b.major) return a.major < b.major ? -1 : 1;
+  if (a.minor !== b.minor) return a.minor < b.minor ? -1 : 1;
+  return 0;
+}
+
 export function getVersionInfo(index: SkillIndex, input: VersionInfoInput = {}): VersionInfoOutput {
   const requestedEngineVersion = input.engineVersion
     ? normalizeGodotVersion(input.engineVersion)
     : null;
   const range = index.release.documentationRange;
   const rangeComparison = requestedEngineVersion
-    ? compareGodotVersions(requestedEngineVersion, range.min)
+    ? compareGodotSeries(requestedEngineVersion, range.min)
     : null;
   const upperComparison = requestedEngineVersion
-    ? compareGodotVersions(requestedEngineVersion, range.max)
+    ? compareGodotSeries(requestedEngineVersion, range.max)
     : null;
   const requestedWithinRange =
     rangeComparison === null || upperComparison === null
@@ -170,6 +210,11 @@ export function getVersionInfo(index: SkillIndex, input: VersionInfoInput = {}):
   const warnings: string[] = [];
   if (input.engineVersion && !requestedEngineVersion) {
     warnings.push(`Could not normalize Godot version “${input.engineVersion}”.`);
+  }
+  if (requestedEngineVersion && isGodotVersionPrerelease(requestedEngineVersion)) {
+    warnings.push(
+      `Godot ${requestedEngineVersion} is a prerelease and does not satisfy stable-engine minimum requirements.`,
+    );
   }
   if (input.capability && capabilities.length === 0) {
     warnings.push(`No capability matched “${input.capability}”.`);

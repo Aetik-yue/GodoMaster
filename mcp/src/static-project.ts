@@ -1,5 +1,11 @@
 import { lstat, realpath } from "node:fs/promises";
 import { extname } from "node:path";
+import {
+  findProjectSetting,
+  parseProjectConfig,
+  summarizeProjectConfig,
+  type ProjectSetting,
+} from "./index/project-config.js";
 import { displayPath, readTextFile, resolveSafePath, walkTextFiles } from "./lib/safe-fs.js";
 import type { SkillIndex, StaticAuditOutput, StaticFinding } from "./types.js";
 
@@ -7,14 +13,8 @@ const MAX_FILES = 2_000;
 const MAX_FILE_BYTES = 1024 * 1024;
 const MAX_FINDINGS = 500;
 const MAX_FINDING_CHARS = 24_000;
-const SCAN_EXTENSIONS = new Set(["godot", "gd", "tscn", "gdshader", "shader", "cfg", "gitignore"]);
-
-interface ParsedSetting {
-  section: string;
-  key: string;
-  value: string;
-  line: number;
-}
+const SCAN_EXTENSIONS = new Set(["godot", "gd", "tscn", "tres", "gdshader", "shader", "cfg", "gitignore"]);
+const RESOURCE_REFERENCE_EXTENSIONS = new Set([".gd", ".tscn", ".tres", ".godot", ".cfg", ".gdshader", ".shader"]);
 
 interface TextFile {
   path: string;
@@ -72,72 +72,18 @@ function compareVersions(left: Version, right: Version): number {
   return left.major - right.major || left.minor - right.minor || left.patch - right.patch;
 }
 
-function inferProjectVersion(
-  settings: ParsedSetting[],
-  engineVersion: string | undefined,
-): { version: Version; label: string } | null {
-  if (engineVersion) {
-    const version = parseVersion(engineVersion);
-    if (version) return { version, label: engineVersion };
-  }
-  const features = findSetting(settings, "application", "config/features")?.value ?? "";
-  const match = features.match(/(?:^|[(",\s])(\d+\.\d+(?:\.\d+)?)(?=["),\s]|$)/);
-  if (!match?.[1]) return null;
-  const version = parseVersion(match[1]);
-  return version ? { version, label: match[1] } : null;
-}
-
-function stripConfigComment(line: string): string {
-  let quote = "";
-  for (let index = 0; index < line.length; index += 1) {
-    const character = line[index];
-    if ((character === '"' || character === "'") && line[index - 1] !== "\\") {
-      if (!quote) quote = character;
-      else if (quote === character) quote = "";
-    }
-    if (!quote && (character === ";" || character === "#")) return line.slice(0, index);
-  }
-  return line;
-}
-
-function parseConfig(content: string): ParsedSetting[] {
-  const settings: ParsedSetting[] = [];
-  let section = "";
-  const lines = content.split(/\r?\n/);
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = stripConfigComment(lines[index] ?? "").trim();
-    if (!line) continue;
-    const sectionMatch = line.match(/^\[([^\]]+)\]$/);
-    if (sectionMatch) {
-      section = (sectionMatch[1] ?? "").trim();
-      continue;
-    }
-    const settingMatch = line.match(/^([^=]+?)\s*=\s*(.*)$/);
-    if (!settingMatch) continue;
-    const key = (settingMatch[1] ?? "").trim();
-    let value = (settingMatch[2] ?? "").trim();
-    if (
-      value.length >= 2 &&
-      ((value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'")))
-    ) {
-      value = value.slice(1, -1);
-    }
-    settings.push({ section, key, value, line: index + 1 });
-  }
-  return settings;
-}
-
-function findSetting(
-  settings: ParsedSetting[],
-  section: string,
-  key: string,
-): ParsedSetting | undefined {
-  return (
-    settings.find((setting) => setting.section === section && setting.key === key) ??
-    settings.find((setting) => setting.section === "" && setting.key === `${section}/${key}`) ??
-    settings.find((setting) => setting.key === `${section}/${key}`)
-  );
+function parseEngineVersion(value: string): { version: Version; label: string } | null {
+  const label = value.trim();
+  const match = label.match(/^(\d+)\.(\d+)(?:\.(\d+))?(?:[.-][A-Za-z0-9][A-Za-z0-9._-]*)?$/);
+  if (!match) return null;
+  return {
+    version: {
+      major: Number(match[1]),
+      minor: Number(match[2]),
+      patch: Number(match[3] ?? 0),
+    },
+    label,
+  };
 }
 
 function maskGdscriptNonCode(content: string): { callsSource: string; codeMask: string } {
@@ -245,6 +191,70 @@ function maskShaderNonCode(content: string): string {
     index += 1;
   }
   return masked.join("");
+}
+
+function maskResourceComments(content: string): string {
+  const masked = content.split("");
+  let quote = "";
+  let index = 0;
+  while (index < content.length) {
+    const character = content[index] ?? "";
+    if (quote) {
+      if (character === "\\") {
+        index += 2;
+        continue;
+      }
+      if (character === quote) quote = "";
+      index += 1;
+      continue;
+    }
+    if (character === '"' || character === "'") {
+      quote = character;
+      index += 1;
+      continue;
+    }
+    if (character === ";" || character === "#" || content.startsWith("//", index)) {
+      while (index < content.length && content[index] !== "\n") {
+        masked[index] = " ";
+        index += 1;
+      }
+      continue;
+    }
+    if (content.startsWith("/*", index)) {
+      masked[index] = " ";
+      masked[index + 1] = " ";
+      index += 2;
+      while (index < content.length && !content.startsWith("*/", index)) {
+        if (content[index] !== "\n") masked[index] = " ";
+        index += 1;
+      }
+      if (index < content.length) {
+        masked[index] = " ";
+        masked[index + 1] = " ";
+        index += 2;
+      }
+      continue;
+    }
+    index += 1;
+  }
+  return masked.join("");
+}
+
+function collectResourceReferences(file: TextFile, references: Set<string>): void {
+  const extension = extname(file.path).toLowerCase();
+  if (!RESOURCE_REFERENCE_EXTENSIONS.has(extension)) return;
+  const source = extension === ".gd"
+    ? maskGdscriptNonCode(file.content).callsSource
+    : maskResourceComments(file.content);
+  for (const match of source.matchAll(/res:\/\/[^"'\s)\]}]+/g)) {
+    references.add(match[0]);
+  }
+}
+
+function coversGodotDirectory(pattern: string): boolean {
+  if (!pattern || pattern.startsWith("!")) return false;
+  return /^(?:\*\*\/)?\.godot(?:\/(?:\*\*|\*))?\/?$/.test(pattern)
+    || /^\/\.godot(?:\/(?:\*\*|\*))?\/?$/.test(pattern);
 }
 
 function isDynamicReference(value: string): boolean {
@@ -475,6 +485,14 @@ function createOutput(projectRoot: string, findings: StaticFinding[]): StaticAud
   return {
     projectRoot,
     findings,
+    summary: { pass: 0, fail: 0, warn: 0, info: 0 },
+    omittedFindingCount: 0,
+    coverage: {
+      filesScanned: 0,
+      filesSkipped: 0,
+      truncated: false,
+      resultLimitReached: false,
+    },
     stats: { filesScanned: 0, filesSkipped: 0, truncated: false },
     execution: {
       godotInvoked: false,
@@ -482,11 +500,74 @@ function createOutput(projectRoot: string, findings: StaticFinding[]): StaticAud
       reason: "Static inspection only; no Godot process or project code was executed.",
     },
     limitations: [
-      "Static parsing is heuristic and does not replace Godot import, parser, or runtime validation.",
+      "Static parsing is GDScript-oriented and heuristic; it does not replace Godot import, parser, or runtime validation.",
+      "C# scripts and assemblies are not covered by this static audit.",
       "Dynamic resource paths and paths outside the scanned project cannot be verified.",
       "Only text files within the configured file-count and file-size limits are inspected.",
     ],
   };
+}
+
+function serializedFindingSize(finding: StaticFinding): number {
+  return JSON.stringify(finding).length;
+}
+
+function resultLimitWarning(retainedCount: number): StaticFinding {
+  return {
+    ruleId: "audit.result_limit",
+    status: "warn",
+    confidence: "definite",
+    message: `Static audit output was limited to ${retainedCount} findings; additional findings were omitted.`,
+  };
+}
+
+function finalizeOutput(output: StaticAuditOutput): StaticAuditOutput {
+  const allFindings = output.findings;
+  const limitedFindings: StaticFinding[] = [];
+  let findingChars = 0;
+
+  for (const finding of allFindings) {
+    const size = serializedFindingSize(finding) + (limitedFindings.length > 0 ? 1 : 0);
+    if (
+      limitedFindings.length >= MAX_FINDINGS ||
+      findingChars + size + 2 > MAX_FINDING_CHARS
+    ) {
+      break;
+    }
+    limitedFindings.push(finding);
+    findingChars += size;
+  }
+
+  const resultLimitReached = limitedFindings.length < allFindings.length;
+  if (resultLimitReached) {
+    let warning = resultLimitWarning(limitedFindings.length);
+    while (
+      limitedFindings.length > 0 &&
+      (limitedFindings.length >= MAX_FINDINGS ||
+        findingChars + 1 + serializedFindingSize(warning) + 2 > MAX_FINDING_CHARS)
+    ) {
+      const removed = limitedFindings.pop();
+      if (!removed) break;
+      findingChars -= serializedFindingSize(removed) + (limitedFindings.length > 0 ? 1 : 0);
+      warning = resultLimitWarning(limitedFindings.length);
+    }
+    limitedFindings.push(warning);
+    output.stats.truncated = true;
+  }
+
+  output.findings = limitedFindings;
+  output.omittedFindingCount = allFindings.length - limitedFindings.length + (resultLimitReached ? 1 : 0);
+  output.summary = { pass: 0, fail: 0, warn: 0, info: 0 };
+  for (const finding of limitedFindings) {
+    output.summary[finding.status] += 1;
+  }
+  output.coverage = {
+    filesScanned: output.stats.filesScanned,
+    filesSkipped: output.stats.filesSkipped,
+    truncated: output.stats.truncated,
+    resultLimitReached,
+  };
+  return output;
 }
 
 export async function inspectProjectStatic(
@@ -506,12 +587,25 @@ export async function inspectProjectStatic(
       confidence: "definite",
       message: "Project root does not exist or is not accessible.",
     });
-    return output;
+    return finalizeOutput(output);
   }
 
   const scanned = new Set<string>();
+  const referencedResources = new Set<string>();
   let projectConfig: TextFile | null = null;
-  let projectSettings: ParsedSetting[] = [];
+  let projectSettings: ProjectSetting[] = [];
+  let minimumEngineVersion: string | null = null;
+  let renderer: string | null = null;
+  const exactEngineVersion = engineVersion === undefined ? null : parseEngineVersion(engineVersion);
+  if (engineVersion !== undefined && exactEngineVersion === null) {
+    findings.push({
+      ruleId: "version.engine_version.invalid",
+      status: "warn",
+      confidence: "definite",
+      message: `Invalid engineVersion "${engineVersion}"; version-sensitive API compatibility was not inferred from project settings.`,
+      evidence: engineVersion,
+    });
+  }
 
   async function readProjectFile(path: string, required: boolean): Promise<TextFile | null> {
     if (scanned.size >= MAX_FILES) return null;
@@ -538,9 +632,13 @@ export async function inspectProjectStatic(
 
   projectConfig = await readProjectFile("project.godot", true);
   if (projectConfig) {
-    projectSettings = parseConfig(projectConfig.content);
-    const configVersion = findSetting(projectSettings, "", "config_version");
-    if (!configVersion || !/^\d+$/.test(configVersion.value)) {
+    projectSettings = parseProjectConfig(projectConfig.content);
+    const summary = summarizeProjectConfig(projectConfig.content);
+    minimumEngineVersion = summary.minimumEngineVersion;
+    renderer = summary.renderer;
+    collectResourceReferences(projectConfig, referencedResources);
+    const configVersion = findProjectSetting(projectSettings, "", "config_version");
+    if (summary.configVersion === null) {
       findings.push({
         ruleId: "project.godot.config_version",
         status: "fail",
@@ -549,14 +647,23 @@ export async function inspectProjectStatic(
         ...(configVersion ? { line: configVersion.line } : {}),
         message: "project.godot must declare a numeric config_version.",
       });
-    } else if (Number(configVersion.value) < 5) {
+    } else if (summary.configVersion < 5) {
       findings.push({
         ruleId: "project.godot.config_version",
         status: "fail",
         confidence: "documented",
         file: projectConfig.relativePath,
-        line: configVersion.line,
-        message: `Godot 3-style config_version ${configVersion.value} is not valid for this Godot 4.x skill.`,
+        ...(configVersion ? { line: configVersion.line } : {}),
+        message: `config_version ${summary.configVersion} is not valid for this Godot 4.x skill.`,
+      });
+    } else if (summary.configVersion > 5) {
+      findings.push({
+        ruleId: "project.godot.config_version",
+        status: "warn",
+        confidence: "documented",
+        file: projectConfig.relativePath,
+        ...(configVersion ? { line: configVersion.line } : {}),
+        message: `config_version ${summary.configVersion} is outside the current Godot 4 skill scope, which supports config_version 5.`,
       });
     } else {
       findings.push({
@@ -564,8 +671,8 @@ export async function inspectProjectStatic(
         status: "pass",
         confidence: "definite",
         file: projectConfig.relativePath,
-        line: configVersion.line,
-        message: "project.godot exists and declares a Godot 4 configuration version.",
+        ...(configVersion ? { line: configVersion.line } : {}),
+        message: "project.godot exists and declares the supported Godot 4 config_version 5.",
       });
     }
   } else if (!(await pathExistsAsFile(safeRoot, "project.godot"))) {
@@ -578,7 +685,7 @@ export async function inspectProjectStatic(
     });
   }
 
-  const mainScene = findSetting(projectSettings, "application", "run/main_scene");
+  const mainScene = findProjectSetting(projectSettings, "application", "run/main_scene");
   if (!mainScene?.value) {
     findings.push({
       ruleId: "project.main_scene",
@@ -665,8 +772,10 @@ export async function inspectProjectStatic(
         .map((line) => line.trim())
         .filter((line) => line && !line.startsWith("#")),
     );
-    const required = [".godot/", "*.import", "export_presets.cfg"];
-    const missing = required.filter((pattern) => !patterns.has(pattern));
+    const missing: string[] = [];
+    if (!Array.from(patterns).some(coversGodotDirectory)) missing.push(".godot/");
+    if (!patterns.has("*.import")) missing.push("*.import");
+    if (!patterns.has("export_presets.cfg")) missing.push("export_presets.cfg");
     findings.push({
       ruleId: "project.gitignore",
       status: missing.length === 0 ? "pass" : "warn",
@@ -713,14 +822,8 @@ export async function inspectProjectStatic(
     walkTruncated = walked.truncated;
     output.stats.filesSkipped += walked.skipped;
     const classes = new Map<string, { file: string; line: number }>();
-    const projectVersion = inferProjectVersion(projectSettings, engineVersion);
     const versionApis = [...BUILTIN_VERSION_APIS, ...capabilityApis(index)];
-    const renderer =
-      projectSettings
-        .filter((setting) => /(?:^|\/)rendering_method$/.test(setting.key))
-        .map((setting) => setting.value)
-        .find((value) => /^(forward_plus|mobile|gl_compatibility)$/.test(value)) ?? "forward_plus";
-    let fogShader: { file: string; line: number } | null = null;
+    const fogShaders: { file: TextFile; line: number }[] = [];
 
     for (const path of walked.files) {
       if (scanned.has(path)) continue;
@@ -730,6 +833,7 @@ export async function inspectProjectStatic(
       }
       const file = await readProjectFile(displayPath(safeRoot, path), false);
       if (!file) continue;
+      collectResourceReferences(file, referencedResources);
       const extension = extname(file.path).toLowerCase();
       if (extension === ".gd") {
         await inspectGdscript(safeRoot, file, findings);
@@ -739,19 +843,25 @@ export async function inspectProjectStatic(
           const match = code.match(api.pattern);
           if (!match || match.index === undefined) continue;
           const minimum = parseVersion(api.minimumVersion);
-          const compatible = minimum !== null && projectVersion !== null && compareVersions(projectVersion.version, minimum) >= 0;
+          const compatible = minimum !== null
+            && exactEngineVersion !== null
+            && compareVersions(exactEngineVersion.version, minimum) >= 0;
+          const unknownVersionMessage = `${api.api} requires Godot ${api.minimumVersion}+; an exact engineVersion was not supplied${engineVersion !== undefined ? " or was invalid" : ""}.${
+            minimumEngineVersion
+              ? ` application/config/features=${minimumEngineVersion} is only the project minimum/target version and was not used as the engine version.`
+              : ""
+          }`;
           findings.push({
             ruleId: "version.sensitive_api",
-            status: projectVersion === null ? "info" : compatible ? "pass" : "fail",
+            status: exactEngineVersion === null ? "info" : compatible ? "pass" : "fail",
             confidence: api.source === "index" ? "documented" : "heuristic",
             file: file.relativePath,
             line: lineAt(code, match.index),
-            message:
-              projectVersion === null
-                ? `${api.api} requires Godot ${api.minimumVersion}+; the project engine version is unknown.`
-                : compatible
-                  ? `${api.api} is supported by Godot ${projectVersion.label}.`
-                  : `${api.api} requires Godot ${api.minimumVersion}+ but the project targets ${projectVersion.label}.`,
+            message: exactEngineVersion === null
+              ? unknownVersionMessage
+              : compatible
+                ? `${api.api} is supported by Godot ${exactEngineVersion.label}.`
+                : `${api.api} requires Godot ${api.minimumVersion}+ but the project engine is ${exactEngineVersion.label}.`,
             evidence: api.source === "index" ? `Capability source line ${api.sourceLine ?? "unknown"}` : match[0],
           });
         }
@@ -759,25 +869,36 @@ export async function inspectProjectStatic(
         await inspectTscn(safeRoot, file, findings);
       } else if (extension === ".gdshader" || extension === ".shader") {
         const match = maskShaderNonCode(file.content).match(/^\s*shader_type\s+fog\s*;/m);
-        if (match && match.index !== undefined && !fogShader) {
-          fogShader = { file: file.relativePath, line: lineAt(file.content, match.index) };
+        if (match && match.index !== undefined) {
+          fogShaders.push({ file, line: lineAt(file.content, match.index) });
         }
       }
     }
 
-    if (fogShader) {
-      const compatible = renderer === "forward_plus";
-      findings.push({
+    for (const fogShader of fogShaders) {
+      const referenced = referencedResources.has(`res://${fogShader.file.relativePath}`);
+      const finding: StaticFinding = {
         ruleId: "renderer.shader_fog",
-        status: compatible ? "pass" : "fail",
-        confidence: "documented",
-        file: fogShader.file,
+        status: "info",
+        confidence: "heuristic",
+        file: fogShader.file.relativePath,
         line: fogShader.line,
-        message: compatible
-          ? "Custom fog shader is compatible with the Forward+ renderer."
-          : `shader_type fog requires Forward+, but the project renderer is ${renderer}.`,
-        evidence: `rendering_method=${renderer}`,
-      });
+        message: "Fog shader found, but no static resource reference proves it is used; renderer compatibility was not enforced.",
+        evidence: `rendering_method=${renderer ?? "unknown"}`,
+      };
+      if (referenced && renderer === "forward_plus") {
+        finding.status = "pass";
+        finding.confidence = "documented";
+        finding.message = "Custom fog shader is compatible with the Forward+ renderer.";
+      } else if (referenced && (renderer === "mobile" || renderer === "gl_compatibility")) {
+        finding.status = "fail";
+        finding.confidence = "documented";
+        finding.message = `shader_type fog requires Forward+, but the project renderer is ${renderer}.`;
+      } else if (referenced) {
+        finding.status = "warn";
+        finding.message = "Fog shader is referenced, but renderer/rendering_method is missing or unrecognized; Forward+ compatibility cannot be verified.";
+      }
+      findings.push(finding);
     }
 
     if (walkTruncated) {
@@ -799,24 +920,5 @@ export async function inspectProjectStatic(
     });
   }
 
-  const limitedFindings: StaticFinding[] = [];
-  let findingChars = 0;
-  for (const finding of findings) {
-    const size = JSON.stringify(finding).length;
-    if (limitedFindings.length >= MAX_FINDINGS || findingChars + size > MAX_FINDING_CHARS) break;
-    limitedFindings.push(finding);
-    findingChars += size;
-  }
-  if (limitedFindings.length < findings.length) {
-    output.stats.truncated = true;
-    limitedFindings.push({
-      ruleId: "audit.result_limit",
-      status: "warn",
-      confidence: "definite",
-      message: `Static audit output was limited to ${limitedFindings.length} findings; additional findings were omitted.`,
-    });
-  }
-  output.findings = limitedFindings;
-
-  return output;
+  return finalizeOutput(output);
 }

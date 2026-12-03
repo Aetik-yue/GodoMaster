@@ -1,0 +1,72 @@
+# 迁移到 GodoMaster 2.2.0
+
+本指南覆盖旧 npm 安装用户、Claude 插件用户，以及手动配置 MCP 的用户。2.2.0 的技能源仍然只有 `.claude/skills/godomaster/`；`mcp/` 是独立的只读 stdio 子包，不会随插件市场安装自动启用。
+
+升级前请备份客户端的插件/MCP 配置，并记录当前安装版本与路径。不要同时保留旧技能副本和新 canonical 副本，否则路由和版本证据可能不一致。
+
+## 旧 npm 用户
+
+旧版 npm 分发链已在 2.1.0 中移除。2.2.0 不提供根级 npm 技能包，也不恢复全局 CLI 或资产同步脚本。
+
+1. 用 `npm ls -g --depth=0` 确认是否仍安装旧版 GodoMaster 包；若有，使用当初安装该包的包管理器卸载**列出的那个旧包**。不要猜测包名，也不要安装新的根级替代包。
+2. 如果旧安装仍在 `~/.claude/skills/godomaster` 写入技能，先移动该目录备份，再选择下方一种官方渠道重新安装。
+3. 从客户端删除已失效的旧 npm 包装器、同步任务或定时作业；保留项目自己的 `package.json` 不变。
+4. 重新加载 Claude Code，确认 `/godomaster` 来自新安装目录，而不是旧 npm 缓存或另一份镜像。
+
+## Claude 插件用户
+
+在 Claude Code 中更新已注册的市场和插件：
+
+```text
+/plugin marketplace update godomaster-skill
+/plugin update godomaster@godomaster-skill
+```
+
+随后执行 `/godomaster`，并确认插件详情中的版本为 `2.2.0`。如果客户端没有显示版本，检查 `.claude-plugin/plugin.json` 与市场缓存是否已刷新；必要时重新添加市场后再安装。
+
+无法使用插件市场时，可固定到发布 tag 安装，或在本地已提交的仓库中手动复制 canonical 技能目录：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
+  | bash -s -- --ref v2.2.0 --check
+```
+
+需要替换旧技能副本时，使用同一命令加上 `--force`，不要手工把发布文件同步到第二个目录。
+
+## MCP 手动配置
+
+插件更新**不会**安装、配置或启动 MCP。MCP 用户需要单独升级：
+
+1. 进入仓库的 `mcp/`，运行 `npm ci` 和 `npm run build`，确保使用 lockfile 中的依赖。
+2. 以根目录 `.mcp.json.example` 为模板，更新客户端自己的 MCP 配置；不要提交或启用仓库内的实际 `.mcp.json`。
+3. 将 `args[0]` 和 `GODOMASTER_SKILL_ROOT` 改为本机绝对路径。`GODOMASTER_SKILL_ROOT` 必须指向包含 `SKILL.md` 与 `references/` 的 canonical 目录。
+4. 如需显式指定 Godot 可执行文件，可设置可选的 `GODOMASTER_GODOT_PATH`。它必须是项目外常规文件的绝对路径；探测仅使用固定 `--version` 参数，不启动编辑器或加载项目。省略时不进行 PATH 搜索，也不启动进程。
+5. 重启 MCP 客户端或服务器进程，使新构建和 canonical 索引生效。如果客户端提供索引/指纹刷新能力，也可用它刷新；修改 canonical 参考后同样必须重启或刷新，不能假设旧进程自动感知文件变化。
+6. 检查客户端列出的工具和资源是否包含 2.2.0 的 detect 契约、full/section 参考资源，以及所有成功工具响应中的 `schemaVersion: 1`。
+
+### 沙箱与 override
+
+- 建议设置 `GODOMASTER_PROJECT_ROOT`，将它作为默认项目根目录和静态检查沙箱边界。
+- 默认情况下，工具显式传入的 `projectRoot` 必须位于该边界内；越界路径、受保护路径、符号链接和二进制扫描会被拒绝或跳过。
+- 只有确实需要检查边界外项目时，才设置 `GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`。这是显式授权，不是升级的必需步骤。
+- 沙箱不是代码隔离层。MCP 仍可能读取边界内允许的文本文件，只应把可信项目暴露给客户端。
+- 如果不再需要越界能力，删除 override 并重启服务器。静态检查是启发式预检，不能替代 Godot 解析、导入、运行、测试或导出。
+
+## 验证与回滚
+
+升级后先运行技能校验，再运行 MCP 类型检查、构建和测试：
+
+```bash
+node scripts/validate-skill.mjs
+cd mcp
+npm run check
+```
+
+然后从客户端发起只读知识查询和项目检查，确认成功响应符合 schema，且没有项目文件写入或 Godot 项目进程被启动。遇到问题时：
+
+1. 停止 MCP 客户端，恢复升级前备份的客户端配置。
+2. 将插件或手动技能安装回退到 `2.1.0` 的已提交版本；使用对应 tag 的安装器，或从该 tag 的干净工作树复制 canonical 目录。
+3. MCP 代码和配置必须一起回滚到 2.1.0 对应版本，再运行 `npm ci`、`npm run build` 和 `npm run check`。不要混用 2.2.0 文档契约与 2.1.0 构建产物。
+4. 重启客户端，重新验证版本、工具/资源列表和只读行为。记录失败命令、退出码与日志，作为后续升级的回归证据。
+
+2.2.0 的准备过程不创建 tag 或 Release；只有在维护者完成 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) 后，固定 tag 的安装与回滚地址才可用。

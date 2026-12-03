@@ -140,6 +140,19 @@ export interface StaticFinding {
 export interface StaticAuditOutput {
   projectRoot: string;
   findings: StaticFinding[];
+  summary: {
+    pass: number;
+    fail: number;
+    warn: number;
+    info: number;
+  };
+  omittedFindingCount: number;
+  coverage: {
+    filesScanned: number;
+    filesSkipped: number;
+    truncated: boolean;
+    resultLimitReached: boolean;
+  };
   stats: {
     filesScanned: number;
     filesSkipped: number;
@@ -157,10 +170,13 @@ export interface PlannedAcceptanceItem extends AcceptanceItem {
   source: string;
   applicability: "required" | "conditional" | "needs_review";
   status: "pending";
+  requiredForValidationDepth: AcceptanceMethod;
+  plannedOrder: number;
 }
 
 export interface AcceptancePlan {
   task: string;
+  validationDepth: AcceptanceMethod;
   references: Array<{
     id: string;
     role: "workflow" | "primary" | "companion";
@@ -183,6 +199,8 @@ export interface CodeTemplate {
   kind: "gdscript" | "scene" | "shader" | "test" | "config";
   sourceReference: string;
   sourceSection: string;
+  additionalSourceSections?: string[];
+  includeAllCodeBlocks?: boolean;
   minimumVersion: string | null;
   constraints: string[];
   dependencies: string[];
@@ -196,23 +214,41 @@ export interface CodeTemplate {
   reviewStatus: "reviewed" | "needs_fix" | "unverified";
 }
 
+export interface GeneratedCodeSource {
+  referenceId: string;
+  sectionId: string;
+  lineStart: number;
+  lineEnd: number;
+  contentHash: string;
+}
+
 export interface GeneratedCode {
   templateId: string;
   title: string;
   kind: CodeTemplate["kind"];
   code: string;
   language: string;
-  source: {
-    referenceId: string;
-    sectionId: string;
-    lineStart: number;
-    lineEnd: number;
-    contentHash: string;
-  };
+  source: GeneratedCodeSource;
+  sources: GeneratedCodeSource[];
   minimumVersion: string | null;
   constraints: string[];
   dependencies: string[];
   acceptanceItemIds: string[];
   reviewStatus: CodeTemplate["reviewStatus"];
+  reviewWarning?: string;
   written: false;
+}
+
+export interface ReferenceResourceOutput {
+  referenceId: string;
+  sectionId: string | null;
+  part: "full" | "section";
+  title: string;
+  path: string;
+  lineStart: number;
+  lineEnd: number;
+  content: string;
+  truncated: false;
+  sourceContentHash: string;
+  contentHash: string;
 }

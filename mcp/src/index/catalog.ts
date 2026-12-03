@@ -1,5 +1,7 @@
 import type { Capability, CodeTemplate, ReferenceDoc, RouteInfo, SkillIndex } from "../types.js";
-import { listCodeTemplates } from "../tools/generate-code.js";
+import { listCodeTemplates, listReviewedCodeTemplates } from "../tools/generate-code.js";
+import { computeIndexHash } from "./build-index.js";
+import { loadSearchAliases } from "./search.js";
 import type { ReferenceSectionSummary } from "./get-reference.js";
 
 export interface CatalogInput {
@@ -68,6 +70,24 @@ export function catalog(index: SkillIndex, input: CatalogInput = {}): CatalogOut
       Boolean(domain && route.task.toLowerCase().includes(domain)),
   );
   const templates = listCodeTemplates();
+  const warnings = [...index.warnings];
+  let reviewedTemplates: unknown = null;
+  let aliases: unknown = null;
+  try {
+    reviewedTemplates = listReviewedCodeTemplates();
+  } catch (error) {
+    warnings.push(`indexHash excludes templates because they could not be reloaded: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  try {
+    aliases = loadSearchAliases();
+  } catch (error) {
+    warnings.push(`indexHash excludes search aliases because they could not be reloaded: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const stats = {
+    ...index.stats,
+    templateCount: templates.length,
+    indexHash: computeIndexHash(index, reviewedTemplates, aliases),
+  };
 
   return {
     domain,
@@ -113,7 +133,7 @@ export function catalog(index: SkillIndex, input: CatalogInput = {}): CatalogOut
       parameters: template.parameters.map((parameter) => ({ ...parameter })),
       acceptanceItemIds: [...template.acceptanceItemIds],
     })),
-    stats: { ...index.stats, templateCount: templates.length },
-    warnings: [...index.warnings],
+    stats,
+    warnings,
   };
 }
