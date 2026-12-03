@@ -235,5 +235,20 @@ export interface GeneratedCode {
   dependencies: string[];
   acceptanceItemIds: string[];
   reviewStatus: CodeTemplate["reviewStatus"];
+  reviewWarning?: string;
   written: false;
+}
+
+export interface ReferenceResourceOutput {
+  referenceId: string;
+  sectionId: string | null;
+  part: "full" | "section";
+  title: string;
+  path: string;
+  lineStart: number;
+  lineEnd: number;
+  content: string;
+  truncated: false;
+  sourceContentHash: string;
+  contentHash: string;
 }

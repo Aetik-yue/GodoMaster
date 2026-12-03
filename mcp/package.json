@@ -1,6 +1,6 @@
 {
   "name": "godomaster-mcp",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "description": "Read-only Godot knowledge, static audit, and acceptance planning MCP server for GodoMaster.",
@@ -23,6 +23,7 @@
     "test": "npm run build && tsx --test \"test/**/*.test.ts\"",
     "check": "npm run typecheck && npm test",
     "start": "node dist/index.js",
+    "test:packed-smoke": "npm run build && node test/packed-smoke.mjs",
     "prepack": "npm run build"
   },
   "dependencies": {

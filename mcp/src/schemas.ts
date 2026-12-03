@@ -291,5 +291,55 @@ export const generatedCodeOutputSchema = z.object({
   dependencies: stringArray,
   acceptanceItemIds: stringArray,
   reviewStatus: z.enum(["reviewed", "needs_fix", "unverified"]),
+  reviewWarning: z.string().optional(),
   written: z.literal(false),
+});
+
+export const godotDetectionOutputSchema = z.object({
+  schemaVersion,
+  project: z.object({
+    configVersion: z.number().int().nullable(),
+    minimumEngineVersion: z.string().nullable(),
+    renderer: z.string().nullable(),
+  }),
+  engine: z.object({
+    status: z.enum([
+      "detected",
+      "manual",
+      "not_configured",
+      "not_found",
+      "invalid_output",
+      "nonzero_exit",
+      "timeout",
+      "error",
+    ]),
+    source: z.enum(["configured_executable", "user_supplied", "none"]),
+    exactVersion: z.string().nullable(),
+    raw: z.string().nullable(),
+    rawVersion: z.string().nullable(),
+    normalizedVersion: z.string().nullable(),
+    prerelease: z.boolean().nullable(),
+    executablePath: z.string().nullable(),
+    probeArgv: z.array(z.string()),
+    godotInvoked: z.boolean(),
+  }),
+  versionInfo: versionInfoOutputSchema.omit({ schemaVersion: true }),
+  projectCodeExecuted: z.literal(false),
+  projectFilesWrittenByServer: z.literal(false),
+  warnings: stringArray,
+});
+
+export const referenceResourceOutputSchema = z.object({
+  schemaVersion,
+  referenceId: z.string(),
+  sectionId: z.string().nullable(),
+  part: z.enum(["full", "section"]),
+  title: z.string(),
+  path: z.string(),
+  lineStart: z.number().int(),
+  lineEnd: z.number().int(),
+  content: z.string(),
+  truncated: z.literal(false),
+  sourceContentHash: z.string(),
+  contentHash: z.string(),
 });

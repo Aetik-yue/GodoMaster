@@ -23,6 +23,9 @@
         "03-gdscript-pro:checklist:547",
         "03-gdscript-pro:checklist:549"
       ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "d1359dbf0e1c4e08b8cfd1d901c1a663b94f2edadfbcd48db709f355654994d0",
       "reviewStatus": "reviewed"
     },
     {
@@ -48,6 +51,9 @@
         "04-godot-nodes-scenes:checklist:297",
         "04-godot-nodes-scenes:checklist:298"
       ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "652fdf0485e42c9bd0be3ec4f119eb7eabb9abe79b85a764ff1383cc9b8c72b6",
       "reviewStatus": "reviewed"
     },
     {
@@ -71,6 +77,9 @@
         "04-godot-nodes-scenes:checklist:298",
         "04-godot-nodes-scenes:checklist:300"
       ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "e90bbddfa40d956a2ab33eb12100a85e0b2171b64a59a52c373daf1c5dae6d50",
       "reviewStatus": "reviewed"
     },
     {
@@ -97,6 +106,12 @@
         "03-gdscript-pro:checklist:548",
         "03-gdscript-pro:checklist:549"
       ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": [
+        "171b4e544ecb90edde5bd2c4623aaf4c308a1599e94fe30e73dd484635b26595",
+        "63589b428d23cc682387b881727adadcacd07a0ad2ab6f58f1991680fd3e5bb5"
+      ],
       "reviewStatus": "reviewed"
     },
     {
@@ -121,6 +136,9 @@
         "13-godot-performance:checklist:425",
         "13-godot-performance:checklist:427"
       ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "44b3aa4d06ca6eba6c86e6fa837e466915be86b191c1e4d2e338c395c0b7ea66",
       "reviewStatus": "reviewed"
     },
     {
@@ -152,6 +170,12 @@
         "14-godot-file-io:checklist:641",
         "14-godot-file-io:checklist:645",
         "14-godot-file-io:checklist:646"
+      ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": [
+        "e718c5bb4e7212596188b0957a6fc782e8d8c2d88a0254c408e39e1ff2adb91a",
+        "f6224c8bc9deeb9e9c459bf06158cdd3acb48834927c5829ed6f8e2dd9f83ca6"
       ],
       "reviewStatus": "reviewed"
     }

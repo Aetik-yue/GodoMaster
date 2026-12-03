@@ -55,8 +55,10 @@ Edit reference files directly under `.claude/skills/godomaster/references/`. Whe
 - `.claude-plugin/plugin.json` must match `skill.json`.
 - `.claude-plugin/marketplace.json` must match `skill.json` in both `metadata.version` and the plugin entry's `version`.
 - `mcp/package.json` must match `skill.json`; the independent MCP subpackage is versioned with the skill.
+- `mcp/package-lock.json` must match `skill.json` at both the top-level `version` and `packages[""].version`.
 - `SKILL.md` does not carry a version field.
 - README installation examples must pin the same release tag.
+- `CHANGELOG.md` must contain a dated heading for the canonical version.
 
 **Channel consistency:**
 
@@ -68,11 +70,13 @@ Edit reference files directly under `.claude/skills/godomaster/references/`. Whe
 Before publishing, verify routing, versions, and channels:
 
 ```bash
-# Version matrix: all four files must report 2.1.0
+# Version matrix, lockfile, README tags, and CHANGELOG: all must report 2.2.0
 jq -r '.version' skill.json
 jq -r '.version' .claude-plugin/plugin.json
 jq -r '.metadata.version, .plugins[0].version' .claude-plugin/marketplace.json
 jq -r '.version' mcp/package.json
+jq -r '.version, .packages[""].version' mcp/package-lock.json
+node scripts/validate-skill.mjs
 
 # Every routed reference must exist; the canonical set must be 00–21.
 for ref in .claude/skills/godomaster/references/*.md; do

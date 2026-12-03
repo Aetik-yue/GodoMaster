@@ -9,6 +9,7 @@ import {
   acceptancePlanOutputSchema,
   catalogOutputSchema,
   generatedCodeOutputSchema,
+  godotDetectionOutputSchema,
   referenceOutputSchema,
   searchOutputSchema,
   staticAuditOutputSchema,
@@ -24,7 +25,7 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
   await writeFile(join(projectRoot, "project.godot"), 'config_version=5\n\n[application]\nrun/main_scene="res://main.tscn"\n');
   await writeFile(join(projectRoot, "main.tscn"), '[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n');
 
-  const client = new Client({ name: "godomaster-output-contract", version: "2.1.0" });
+  const client = new Client({ name: "godomaster-output-contract", version: "2.2.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -48,6 +49,7 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
       { name: "godomaster_search_knowledge", args: { query: "存档", limit: 3 }, schema: searchOutputSchema },
       { name: "godomaster_get_reference", args: { referenceId: "14-godot-file-io", part: "checklist" }, schema: referenceOutputSchema },
       { name: "godomaster_get_version_info", args: { engineVersion: "4.4.1-stable" }, schema: versionInfoOutputSchema },
+      { name: "godomaster_detect_godot", args: { engineVersion: "4.4.1.stable.mono" }, schema: godotDetectionOutputSchema },
       { name: "godomaster_inspect_project_static", args: { projectRoot }, schema: staticAuditOutputSchema },
       {
         name: "godomaster_plan_acceptance",
@@ -68,6 +70,9 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
       assert.notEqual(result.isError, true, `${item.name} returned an error`);
       assert.ok(result.structuredContent, `${item.name} returned no structuredContent`);
       assert.equal((result.structuredContent as Record<string, unknown>).schemaVersion, 1);
+      const textContent = result.content[0];
+      assert.ok(textContent && textContent.type === "text");
+      assert.deepEqual(JSON.parse(textContent.text), result.structuredContent);
       item.schema.parse(result.structuredContent);
     }
   } finally {

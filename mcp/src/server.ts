@@ -1,4 +1,4 @@
-import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
+import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { ServerConfig } from "./config.js";
 import { resolveProjectRoot } from "./config.js";
@@ -10,16 +10,18 @@ import { getVersionInfo } from "./tools/get-version-info.js";
 import { planAcceptance } from "./tools/plan-acceptance.js";
 import { inspectProjectStatic } from "./tools/inspect-project-static.js";
 import { generateCode } from "./tools/generate-code.js";
+import { detectGodot } from "./godot/detect-context.js";
+import { registerResources } from "./resources/register-resources.js";
 import {
   acceptancePlanOutputSchema,
   catalogOutputSchema,
   generatedCodeOutputSchema,
+  godotDetectionOutputSchema,
   referenceOutputSchema,
   searchOutputSchema,
   staticAuditOutputSchema,
   versionInfoOutputSchema,
 } from "./schemas.js";
-import type { SkillIndex } from "./types.js";
 
 const readOnlyAnnotations = {
   readOnlyHint: true,
@@ -29,7 +31,7 @@ const readOnlyAnnotations = {
 } as const;
 
 function textResult(data: unknown) {
-  const structured = { schemaVersion: 1 as const, ...(data as Record<string, unknown>) };
+  const structured = { ...(data as Record<string, unknown>), schemaVersion: 1 as const };
   return {
     content: [{ type: "text" as const, text: JSON.stringify(structured, null, 2) }],
     structuredContent: structured,
@@ -50,12 +52,6 @@ async function guarded(data: () => unknown | Promise<unknown>) {
   } catch (error) {
     return errorResult(error);
   }
-}
-
-function referenceOrThrow(index: SkillIndex, id: string) {
-  const reference = index.references.find((item) => item.id === id);
-  if (!reference) throw new Error(`Unknown reference: ${id}`);
-  return reference;
 }
 
 export async function createServer(config: ServerConfig): Promise<McpServer> {
@@ -132,6 +128,30 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
   );
 
   server.registerTool(
+    "godomaster_detect_godot",
+    {
+      title: "Detect Godot Version",
+      description: "Detect the configured Godot executable with a fixed --version probe, or record a user-supplied engine version. Does not execute project code.",
+      inputSchema: z.object({
+        projectRoot: z.string().min(1).optional(),
+        engineVersion: z.string().min(1).max(80).optional(),
+      }),
+      outputSchema: godotDetectionOutputSchema,
+      annotations: readOnlyAnnotations,
+    },
+    (input) => guarded(async () => {
+      const projectRoot = input.projectRoot || config.projectRoot
+        ? resolveProjectRoot(input.projectRoot, config)
+        : null;
+      return detectGodot(input, {
+        projectRoot,
+        godotPath: config.godotPath,
+        index,
+      });
+    }),
+  );
+
+  server.registerTool(
     "godomaster_inspect_project_static",
     {
       title: "Inspect Godot Project Statically",
@@ -182,68 +202,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
     (input) => guarded(() => generateCode(input.templateId, index)),
   );
 
-  server.registerResource(
-    "GodoMaster Catalog",
-    "godomaster://catalog",
-    { title: "GodoMaster Catalog", mimeType: "application/json", description: "Reference and capability catalog." },
-    async (uri) => ({ contents: [{ uri: uri.href, text: JSON.stringify(catalog(index), null, 2) }] }),
-  );
-
-  server.registerResource(
-    "GodoMaster Version",
-    "godomaster://version",
-    { title: "GodoMaster Version", mimeType: "application/json", description: "Release and validation evidence." },
-    async (uri) => ({ contents: [{ uri: uri.href, text: JSON.stringify(getVersionInfo(index), null, 2) }] }),
-  );
-
-  server.registerResource(
-    "GodoMaster Version Gates",
-    "godomaster://version-gates",
-    { title: "GodoMaster Version Gates", mimeType: "application/json", description: "Godot version compatibility gates." },
-    async (uri) => ({ contents: [{ uri: uri.href, text: JSON.stringify(index.capabilities, null, 2) }] }),
-  );
-
-  const referenceTemplate = new ResourceTemplate("godomaster://reference/{id}", {
-    list: async () => ({
-      resources: index.references.map((reference) => ({
-        uri: `godomaster://reference/${reference.id}`,
-        name: reference.title,
-        description: reference.description,
-        mimeType: "text/markdown",
-      })),
-    }),
-  });
-  server.registerResource(
-    "GodoMaster Reference",
-    referenceTemplate,
-    { title: "GodoMaster Reference", mimeType: "text/markdown", description: "Canonical reference overview." },
-    async (uri, variables) => {
-      const id = String(variables.id ?? "");
-      const data = getReference(index, { referenceId: id, part: "overview" });
-      return { contents: [{ uri: uri.href, text: data.content }] };
-    },
-  );
-
-  const checklistTemplate = new ResourceTemplate("godomaster://checklists/{id}", {
-    list: async () => ({
-      resources: index.references.map((reference) => ({
-        uri: `godomaster://checklists/${reference.id}`,
-        name: `${reference.title} Checklist`,
-        description: `${reference.checklist.length} acceptance items.`,
-        mimeType: "application/json",
-      })),
-    }),
-  });
-  server.registerResource(
-    "GodoMaster Checklist",
-    checklistTemplate,
-    { title: "GodoMaster Checklist", mimeType: "application/json", description: "Canonical acceptance checklist." },
-    async (uri, variables) => {
-      const id = String(variables.id ?? "");
-      const reference = referenceOrThrow(index, id);
-      return { contents: [{ uri: uri.href, text: JSON.stringify(reference.checklist, null, 2) }] };
-    },
-  );
+  registerResources(server, index);
 
   server.registerPrompt(
     "godomaster_intake",

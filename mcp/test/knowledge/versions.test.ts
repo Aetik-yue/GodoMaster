@@ -12,14 +12,20 @@ import { createKnowledgeFixture } from "./helpers.test.js";
 test("Godot versions normalize without inventing support for 4.x", () => {
   assert.equal(normalizeGodotVersion("Godot 4.7.2.stable"), "4.7.2");
   assert.equal(normalizeGodotVersion("4.4.1-stable"), "4.4.1");
+  assert.equal(normalizeGodotVersion("4.4.1.stable.official.954a8f2e6"), "4.4.1");
+  assert.equal(normalizeGodotVersion("4.4.1.stable.mono"), "4.4.1");
+  assert.equal(normalizeGodotVersion("4.7.2.stable.steam.ed1daf0bf"), "4.7.2");
+  assert.equal(normalizeGodotVersion("4.5.dev1"), "4.5.dev1");
   assert.equal(normalizeGodotVersion("v4.4"), "4.4");
   assert.equal(normalizeGodotVersion(" 4.3 "), "4.3");
   assert.equal(normalizeGodotVersion("4.x"), null);
   assert.equal(normalizeGodotVersion("not a version"), null);
   assert.equal(compareGodotVersions("4.4", "4.4.0"), 0);
   assert.equal(compareGodotVersions("4.3.9", "4.4"), -1);
+  assert.equal(compareGodotVersions("4.5.dev1", "4.5"), -1);
   assert.equal(versionSupports("4.4.1", "4.4"), true);
   assert.equal(versionSupports("4.3", "4.4"), false);
+  assert.equal(versionSupports("4.5.dev1", "4.4"), false);
   assert.equal(versionSupports("4.x", "4.4"), null);
 });
 
@@ -44,4 +50,14 @@ test("getVersionInfo separates documentation coverage from validation evidence",
   assert.deepEqual(newer.validationSummary.reportedEngineVersions, ["4.7.2"]);
   assert.deepEqual(newer.validationSummary.verifiedEngineVersions, []);
   assert.ok(newer.warnings.some((warning) => warning.includes("outside the documented")));
+
+  const upperSeriesPatch = getVersionInfo(index, { engineVersion: "4.6.1.stable" });
+  assert.equal(upperSeriesPatch.documentationRange.requestedWithinRange, true);
+  assert.equal(upperSeriesPatch.warnings.length, 0);
+
+  const prerelease = getVersionInfo(index, { engineVersion: "4.5.dev1", capability: "@export_storage" });
+  assert.equal(prerelease.requestedEngineVersion, "4.5.dev1");
+  assert.equal(prerelease.documentationRange.requestedWithinRange, true);
+  assert.equal(prerelease.capabilities[0]?.supported, false);
+  assert.ok(prerelease.warnings.some((warning) => warning.includes("prerelease")));
 });

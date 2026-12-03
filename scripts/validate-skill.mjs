@@ -8,6 +8,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const skillDir = join(root, ".claude", "skills", "godomaster");
 const referencesDir = join(skillDir, "references");
 const errors = [];
+const semverPattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 
 function fail(message) {
   errors.push(message);
@@ -103,6 +104,10 @@ const markdownFiles = [
   "README.md",
   "README.en.md",
   ...(existsSync(join(root, "README.en-US.md")) ? ["README.en-US.md"] : []),
+  "MIGRATION.md",
+  "RELEASE_CHECKLIST.md",
+  "CHANGELOG.md",
+  "mcp/README.md",
   skillPath,
   ...referenceFiles.map((file) => `.claude/skills/godomaster/references/${file}`),
 ];
@@ -162,8 +167,13 @@ const skillMetadata = readJson("skill.json");
 const plugin = readJson(".claude-plugin/plugin.json");
 const marketplace = readJson(".claude-plugin/marketplace.json");
 const mcpPackage = readJson("mcp/package.json");
+const mcpLockfile = readJson("mcp/package-lock.json");
 const version = skillMetadata?.version;
-if (!version) fail("skill.json must declare the canonical version");
+if (!version) {
+  fail("skill.json must declare the canonical version");
+} else if (!semverPattern.test(version)) {
+  fail(`skill.json version must be valid SemVer; found ${version}`);
+}
 if (plugin && plugin.version !== version) {
   fail(`Plugin version ${plugin.version} does not match skill.json version ${version}`);
 }
@@ -178,8 +188,42 @@ for (const entry of marketplace?.plugins ?? []) {
 if (mcpPackage && mcpPackage.version !== version) {
   fail(`MCP package version ${mcpPackage.version} does not match skill.json version ${version}`);
 }
-if (!existsSync(join(root, "mcp", "package-lock.json"))) {
-  fail("Missing MCP lockfile: mcp/package-lock.json");
+if (mcpLockfile && mcpLockfile.version !== version) {
+  fail(`MCP lockfile root version ${mcpLockfile.version} does not match skill.json version ${version}`);
+}
+if (mcpLockfile && mcpLockfile.packages?.[""]?.version !== version) {
+  fail(`MCP lockfile packages[\"\"].version does not match skill.json version ${version}`);
+}
+
+const expectedTag = `v${version}`;
+for (const readme of ["README.md", "README.en.md"]) {
+  const content = readText(readme);
+  const pinnedTags = new Set();
+  for (const match of content.matchAll(/https:\/\/raw\.githubusercontent\.com\/[^/\s]+\/[^/\s]+\/(v[0-9][^/\s]*)\/install\.sh/g)) {
+    pinnedTags.add(match[1]);
+  }
+  for (const match of content.matchAll(/--ref\s+(v[0-9][^\s`]+)/g)) {
+    pinnedTags.add(match[1]);
+  }
+  if (pinnedTags.size === 0) {
+    fail(`${readme} must include a pinned release tag example`);
+  }
+  for (const tag of pinnedTags) {
+    if (tag !== expectedTag) {
+      fail(`${readme} pinned tag ${tag} does not match skill.json tag ${expectedTag}`);
+    }
+  }
+}
+
+const changelog = readText("CHANGELOG.md");
+const releaseHeadings = [...changelog.matchAll(/^## \[([^\]]+)\](?:\s+-\s+(\d{4}-\d{2}-\d{2}))?\s*$/gm)];
+const datedReleases = releaseHeadings.filter((match) => match[2]);
+const currentRelease = datedReleases[0];
+if (!currentRelease || currentRelease[1] !== version || !currentRelease[2]) {
+  fail(`CHANGELOG.md must have a current dated release heading for ${version}`);
+}
+if (releaseHeadings.filter((match) => match[1] === version).length > 1) {
+  fail(`CHANGELOG.md must not contain duplicate headings for release ${version}`);
 }
 
 for (const skillPath of plugin?.skills ?? []) {

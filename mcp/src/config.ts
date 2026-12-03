@@ -1,4 +1,4 @@
-import { realpathSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -6,12 +6,29 @@ export interface ServerConfig {
   skillRoot: string;
   projectRoot: string | null;
   allowProjectRootOverride: boolean;
+  godotPath: string | null;
 }
 
 function existingDirectory(path: string, label: string): string {
+  if (!isAbsolute(path)) throw new Error(`${label} must be an absolute path.`);
   try {
-    return realpathSync(path);
-  } catch {
+    const resolved = realpathSync(path);
+    if (!statSync(resolved).isDirectory()) throw new Error(`${label} is not a directory.`);
+    return resolved;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes(label)) throw error;
+    throw new Error(`${label} does not exist or is not accessible: ${path}`);
+  }
+}
+
+function existingFile(path: string, label: string): string {
+  if (!isAbsolute(path)) throw new Error(`${label} must be an absolute path.`);
+  try {
+    const resolved = realpathSync(path);
+    if (!statSync(resolved).isFile()) throw new Error(`${label} is not a file.`);
+    return resolved;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes(label)) throw error;
     throw new Error(`${label} does not exist or is not accessible: ${path}`);
   }
 }
@@ -29,11 +46,16 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ServerConfi
   const projectRoot = configuredProjectRoot
     ? existingDirectory(configuredProjectRoot, "GodoMaster project root")
     : null;
+  const configuredGodotPath = env.GODOMASTER_GODOT_PATH;
+  const godotPath = configuredGodotPath
+    ? existingFile(configuredGodotPath, "GodoMaster Godot path")
+    : null;
 
   return {
     skillRoot,
     projectRoot,
     allowProjectRootOverride: env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE === "1",
+    godotPath,
   };
 }
 

@@ -4,13 +4,22 @@ All notable changes to GodoMaster are documented in this file.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-04
+
 ### Added
 
+- Added read-only project context detection to the MCP contract, with an optional `GODOMASTER_GODOT_PATH` executable override.
+- Added full-reference and section-reference MCP resource templates alongside the existing overview and checklist resources.
+- Added packed-package installation and stdio smoke checks to the release governance checklist.
 - Added a read-only stdio MCP MVP with canonical knowledge search, reference resources, version evidence, static project inspection, acceptance planning, and six curated code templates.
 - Added MCP stdio integration, path-safety, read-only invariance, and cross-platform CI coverage.
 
 ### Changed
 
+- Documented the MCP success-response contract: every successful tool result carries `schemaVersion: 1`, validated structured content, and an equivalent JSON text payload.
+- Made static-audit `coverage` the recommended compatibility view; the duplicate `stats` fields remain available but are deprecated.
+- Documented canonical-index lifecycle: restart the MCP process or refresh the index fingerprint after editing canonical skill content.
+- Clarified that generated code templates are GDScript-oriented and require target-project validation.
 - Added concrete MCP output schemas and `schemaVersion: 1` to every tool response.
 - Added project-root sandboxing with an explicit opt-in override and Windows case-insensitive protected-path checks.
 - Added static-audit summaries, coverage, omitted-finding counts, and stricter result limits.
@@ -19,6 +28,8 @@ All notable changes to GodoMaster are documented in this file.
 
 ### Fixed
 
+- Hardened project-root containment across Windows and POSIX paths and retained explicit opt-in for out-of-sandbox roots.
+- Preserved the read-only MCP boundary for context detection: no project execution, imports, tests, exports, or project-file writes.
 - Unified canonical `StateMachine`, `ObjectPool`, `Hurtbox`, `HealthComponent`, and `ItemData` contracts across references.
 - Corrected object-pool state tracking, TileMapPattern APIs, navigation rebaking, lobby registration, health-bar animation, dialog queue reentry, and audio request races.
 - Corrected Godot version annotations for `@warning_ignore`, `static var`, and GdUnit4 compatibility guidance.

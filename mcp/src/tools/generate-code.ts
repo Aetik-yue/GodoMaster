@@ -1,17 +1,36 @@
 import { readFileSync } from "node:fs";
+import { sha256 } from "../index/markdown.js";
 import type { CodeBlock, CodeTemplate, GeneratedCode, ReferenceDoc, Section, SkillIndex } from "../types.js";
 
 interface TemplateFile {
   schemaVersion: number;
-  templates: CodeTemplate[];
+  templates: ReviewedCodeTemplate[];
 }
+
+export interface ReviewedCodeTemplate extends CodeTemplate {
+  reviewer: string;
+  reviewedAt: string;
+  reviewedSourceHash: string | string[];
+}
+
+export interface ReviewedGeneratedCode extends GeneratedCode {
+  reviewWarning?: string;
+}
+
+const DEFAULT_TEMPLATE_URL = new URL("../../data/templates.json", import.meta.url);
+const TEMPLATE_CACHE = new Map<string, { fingerprint: string; templates: ReviewedCodeTemplate[] }>();
 
 const TEMPLATE_KINDS = new Set<CodeTemplate["kind"]>(["gdscript", "scene", "shader", "test", "config"]);
 const REVIEW_STATUSES = new Set<CodeTemplate["reviewStatus"]>(["reviewed", "needs_fix", "unverified"]);
 
-function loadTemplates(): CodeTemplate[] {
-  const url = new URL("../../data/templates.json", import.meta.url);
-  const parsed: unknown = JSON.parse(readFileSync(url, "utf8"));
+function loadTemplates(url: URL = DEFAULT_TEMPLATE_URL): ReviewedCodeTemplate[] {
+  const key = url.href;
+  const raw = readFileSync(url, "utf8");
+  const fingerprint = sha256(raw);
+  const cached = TEMPLATE_CACHE.get(key);
+  if (cached?.fingerprint === fingerprint) return cached.templates;
+
+  const parsed: unknown = JSON.parse(raw);
   if (!parsed || typeof parsed !== "object") throw new Error("templates.json must contain an object.");
   const candidate = parsed as Partial<TemplateFile>;
   if (candidate.schemaVersion !== 1 || !Array.isArray(candidate.templates)) {
@@ -53,20 +72,40 @@ function loadTemplates(): CodeTemplate[] {
       ) ||
       !Array.isArray(template.acceptanceItemIds) ||
       !template.acceptanceItemIds.every((item) => typeof item === "string") ||
-      !REVIEW_STATUSES.has(template.reviewStatus)
+      !REVIEW_STATUSES.has(template.reviewStatus) ||
+      typeof template.reviewer !== "string" ||
+      template.reviewer.trim().length === 0 ||
+      typeof template.reviewedAt !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(template.reviewedAt) ||
+      !validReviewedSourceHash(template.reviewedSourceHash)
     ) {
       throw new Error("templates.json contains an invalid or duplicate template.");
     }
     ids.add(template.id);
   }
-  return candidate.templates;
+  const templates = candidate.templates;
+  TEMPLATE_CACHE.set(key, { fingerprint, templates });
+  return templates;
 }
 
-let templateCache: CodeTemplate[] | null = null;
+function validReviewedSourceHash(value: unknown): value is string | string[] {
+  if (typeof value === "string") return /^[a-f0-9]{64}$/i.test(value);
+  return Array.isArray(value) && value.length > 0 && value.every(
+    (hash) => typeof hash === "string" && /^[a-f0-9]{64}$/i.test(hash),
+  );
+}
 
-export function listCodeTemplates(): CodeTemplate[] {
-  if (!templateCache) templateCache = loadTemplates();
-  return templateCache;
+export function listReviewedCodeTemplates(url: URL = DEFAULT_TEMPLATE_URL): ReviewedCodeTemplate[] {
+  return loadTemplates(url);
+}
+
+// Catalog output has a stable public schema. Review provenance is consumed by
+// generation/index hashing without changing that catalog contract.
+export function listCodeTemplates(url: URL = DEFAULT_TEMPLATE_URL): CodeTemplate[] {
+  return loadTemplates(url).map((template) => {
+    const { reviewer: _reviewer, reviewedAt: _reviewedAt, reviewedSourceHash: _reviewedSourceHash, ...publicTemplate } = template;
+    return publicTemplate;
+  });
 }
 
 function normalize(value: string): string {
@@ -156,8 +195,8 @@ function formatSourceComment(
   return `${sourceCommentPrefix(kind)} Source: ${reference.path}:${block.lineStart}-${block.lineEnd} (${section.headingPath.join(" > ")})`;
 }
 
-export function generateCode(templateId: string, index: SkillIndex): GeneratedCode {
-  const template = listCodeTemplates().find((candidate) => candidate.id === templateId);
+export function generateCode(templateId: string, index: SkillIndex): ReviewedGeneratedCode {
+  const template = listReviewedCodeTemplates().find((candidate) => candidate.id === templateId);
   if (!template) throw new Error(`Unknown code template: ${templateId}`);
 
   const reference = resolveReference(index, template.sourceReference);
@@ -179,7 +218,14 @@ export function generateCode(templateId: string, index: SkillIndex): GeneratedCo
   const first = sources[0];
   if (!first) throw new Error(`Template has no source sections: ${templateId}`);
 
-  return {
+  const expectedHashes = Array.isArray(template.reviewedSourceHash)
+    ? template.reviewedSourceHash
+    : [template.reviewedSourceHash];
+  const actualHashes = sources.map((entry) => entry.source.contentHash);
+  const sourceMatchesReview =
+    actualHashes.length === expectedHashes.length &&
+    actualHashes.every((hash, position) => hash === expectedHashes[position]);
+  const result: ReviewedGeneratedCode = {
     templateId: template.id,
     title: template.title,
     kind: template.kind,
@@ -191,7 +237,13 @@ export function generateCode(templateId: string, index: SkillIndex): GeneratedCo
     constraints: [...template.constraints],
     dependencies: [...template.dependencies],
     acceptanceItemIds: [...template.acceptanceItemIds],
-    reviewStatus: template.reviewStatus,
+    reviewStatus: sourceMatchesReview ? template.reviewStatus : "needs_fix",
     written: false,
   };
+  if (!sourceMatchesReview) {
+    result.reviewWarning =
+      `Template ${template.id} source block hash does not match reviewedSourceHash; ` +
+      "reviewStatus has been downgraded to needs_fix and the template requires re-review.";
+  }
+  return result;
 }

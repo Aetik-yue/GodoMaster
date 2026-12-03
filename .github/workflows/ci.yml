@@ -58,8 +58,26 @@ jobs:
       - name: Check MCP package
         run: npm run check
 
-      - name: Verify npm package contents
-        run: npm pack --dry-run
+      - name: Pack MCP tarball
+        shell: bash
+        run: |
+          mkdir -p "${RUNNER_TEMP}/godomaster-pack"
+          npm pack --pack-destination "${RUNNER_TEMP}/godomaster-pack"
+
+      - name: Install packed MCP into a clean consumer
+        shell: bash
+        run: |
+          mkdir -p "${RUNNER_TEMP}/godomaster-consumer"
+          cd "${RUNNER_TEMP}/godomaster-consumer"
+          npm init -y >/dev/null
+          npm install --omit=dev "${RUNNER_TEMP}/godomaster-pack/godomaster-mcp-2.2.0.tgz"
+
+      - name: Run relocated packaged MCP smoke test
+        shell: bash
+        run: |
+          node test/packed-smoke.mjs \
+            "${RUNNER_TEMP}/godomaster-consumer/node_modules/godomaster-mcp" \
+            "${GITHUB_WORKSPACE}/.claude/skills/godomaster"
 
   shellcheck:
     runs-on: ubuntu-latest

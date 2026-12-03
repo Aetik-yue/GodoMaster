@@ -1,8 +1,8 @@
 # GodoMaster MCP
 
-GodoMaster MCP is the read-only stdio MVP for the GodoMaster knowledge base. It exposes canonical skill references, deterministic knowledge search, version gates, static project inspection, acceptance planning, and curated code templates to MCP clients.
+GodoMaster MCP 2.2.0 is the read-only stdio server for the GodoMaster knowledge base. It exposes canonical skill references, deterministic knowledge search, read-only context detection, version gates, static project inspection, acceptance planning, and GDScript-oriented curated code templates to MCP clients.
 
-The server does not run Godot, execute project code, run tests, perform imports, or write project files. It is a knowledge and static-analysis companion, not an editor automation bridge.
+The server does not run the Godot editor or a Godot project, execute project code, run tests, perform imports, or write project files. Context detection can invoke an explicitly configured Godot executable with `--version` only, under the bounded probe rules below. It is a knowledge and static-analysis companion, not an editor automation bridge.
 
 ## Requirements
 
@@ -28,7 +28,7 @@ npm run check
 npm pack --dry-run
 ```
 
-`npm run check` runs TypeScript checking and the test suite. `npm pack --dry-run` verifies the package file set without publishing it.
+`npm run check` runs TypeScript checking and the test suite. `npm pack --dry-run` verifies the package file set without publishing it. A dry-run is not an installation smoke test: release candidates must also be packed, installed in an isolated directory, and exercised over stdio following [the release checklist](../RELEASE_CHECKLIST.md).
 
 ## Client configuration
 
@@ -43,7 +43,8 @@ Start from the repository-root `.mcp.json.example`. Copy its `mcpServers.godomas
         "C:/absolute/path/to/GodoMaster/mcp/dist/index.js"
       ],
       "env": {
-        "GODOMASTER_SKILL_ROOT": "C:/absolute/path/to/GodoMaster/.claude/skills/godomaster"
+        "GODOMASTER_SKILL_ROOT": "C:/absolute/path/to/GodoMaster/.claude/skills/godomaster",
+        "GODOMASTER_GODOT_PATH": "C:/absolute/path/to/Godot/bin/Godot.exe"
       }
     }
   }
@@ -55,6 +56,7 @@ Configuration rules:
 - `command` must be `node` for this MVP.
 - `args[0]` must be the absolute path to the built `mcp/dist/index.js` file.
 - `GODOMASTER_SKILL_ROOT` should point to the canonical `.claude/skills/godomaster` directory, not a copied or generated mirror.
+- `GODOMASTER_GODOT_PATH` is optional and must be an absolute path to an existing regular file outside the project root. Delete the placeholder key when unnecessary. It enables only the bounded `--version` probe described below; it does not authorize project execution or weaken filesystem sandboxing.
 - `GODOMASTER_PROJECT_ROOT` optionally fixes the default project root and acts as a sandbox boundary. Explicit tool `projectRoot` values must stay inside it.
 - `GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1` explicitly permits tool inputs to select a project root outside `GODOMASTER_PROJECT_ROOT`; it is disabled by default.
 - Use forward slashes in JSON paths, or escape Windows backslashes correctly.
@@ -68,6 +70,7 @@ If `GODOMASTER_SKILL_ROOT` is omitted, the server can resolve the canonical dire
 | Variable | Purpose |
 |----------|---------|
 | `GODOMASTER_SKILL_ROOT` | Absolute path to the canonical GodoMaster skill directory. |
+| `GODOMASTER_GODOT_PATH` | Optional absolute path to an existing regular Godot executable outside the project root. Default: unset; no PATH lookup is performed. |
 | `GODOMASTER_PROJECT_ROOT` | Default absolute Godot project root and sandbox boundary for static inspection. |
 | `GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE` | Set to `1` to allow explicit project roots outside the configured sandbox. Default: disabled. |
 | `CLAUDE_PLUGIN_ROOT` | Fallback plugin root used to locate `.claude/skills/godomaster`. |
@@ -81,6 +84,8 @@ The MVP uses MCP over stdio only. The MCP client starts the process, sends JSON-
 
 Do not run `node dist/index.js` as an interactive command expecting a prompt; it waits for an MCP client. Stop the server by closing the MCP client or sending its shutdown signal.
 
+The canonical index is built when the server starts. After adding, removing, or editing canonical skill content, restart the MCP process so it rebuilds the index and source hashes. If your client provides an index/fingerprint refresh capability, use that instead; do not assume a running process automatically sees canonical changes. Treat the catalog index hash as a fingerprint of the loaded content, not as evidence that a Godot project was validated.
+
 ## Tools
 
 All tools are annotated as read-only, non-destructive, idempotent, and closed-world.
@@ -91,13 +96,30 @@ All tools are annotated as read-only, non-destructive, idempotent, and closed-wo
 | `godomaster_search_knowledge` | Search canonical references with deterministic lexical matching and Chinese/English alias expansion. | `query`, `referenceIds`, `contentTypes`, `limit`, `offset` |
 | `godomaster_get_reference` | Read a reference overview, checklist, section, or full document with source hashes and line numbers. | `referenceId`, `sectionId`, `part`, `includeRelated`, `maxChars` |
 | `godomaster_get_version_info` | Return release metadata, documented Godot range, version gates, and reported validation evidence. | `engineVersion`, `capability` |
+| `godomaster_detect_godot` | Detect project configuration and version context read-only. It does not launch the Godot editor or a project. | `projectRoot`, `engineVersion` |
 | `godomaster_inspect_project_static` | Perform read-only static checks on a Godot project. | `projectRoot`, `engineVersion` |
 | `godomaster_plan_acceptance` | Build a version-aware acceptance plan from canonical checklists. All items remain pending. | `task`, `primaryReference`, `companionReferences`, `engineVersion`, `risk`, `validationDepth` |
 | `godomaster_generate_code` | Return a curated canonical code template with source, constraints, dependencies, and acceptance items. No files are written. | `templateId` |
 
-All tools return `schemaVersion: 1` with structured content and advertise a concrete output schema. Text content contains the same JSON payload for clients that do not consume structured output.
+Every successful tool call returns `schemaVersion: 1`, `structuredContent` that conforms to the tool's advertised concrete output schema, and a text content item containing the same JSON payload for clients that do not consume structured output. This is a success-response contract: invalid input, unknown references, missing project roots, and rejected paths return `isError: true` with a diagnostic text message instead of a fabricated success payload.
+
+Generated templates are GDScript-oriented and include canonical source locations, constraints, dependencies, and acceptance items. They are starting points, not proof that a target project parses or behaves correctly.
 
 `godomaster_plan_acceptance` treats `validationDepth` as the minimum planned depth. It keeps every checklist item, marks `requiredForValidationDepth`, and assigns `plannedOrder` so clients can sequence work without silently dropping checks.
+
+### Context detection boundary
+
+`godomaster_detect_godot` reads the selected project's `project.godot` and reports `configVersion`, `minimumEngineVersion`, and `renderer`, together with engine-version evidence and version-gate warnings. It does not start the editor, execute project scripts/scenes/shaders, import resources, run tests, or write project files. A missing `project.godot` produces warnings and null project fields rather than a fabricated detection result.
+
+Engine detection has three modes:
+
+- Supply `engineVersion` to use a manually reported version. No executable is invoked.
+- Configure `GODOMASTER_GODOT_PATH` to probe an explicitly selected executable. It must be an absolute path resolving to a regular file outside the project root; a project-controlled binary inside the root is rejected. There is no implicit PATH search.
+- Leave both unset to return `not_configured` without starting a process.
+
+The executable probe is deliberately constrained: fixed argv `["--version"]`, `shell: false`, ignored stdin, a neutral filesystem-root working directory, a minimal environment, a 5-second timeout, and a 64 KiB combined output limit. Only a single parseable Godot version line is accepted. Successful probes are cached by canonical executable path, size, and mtime; concurrent identical probes are coalesced. Responses expose `engine.godotInvoked`, `engine.probeArgv`, `engine.executablePath`, `projectCodeExecuted: false`, and `projectFilesWrittenByServer: false`.
+
+Project-root containment, protected-path checks, symlink handling, and scan limits apply to detection exactly as they do to static inspection. Detection does not replace explicit version confirmation or engine validation.
 
 ### Static inspection scope
 
@@ -112,7 +134,7 @@ All tools return `schemaVersion: 1` with structured content and advertise a conc
 - Known version-sensitive API usage.
 - Fog shader and renderer compatibility.
 
-These results are heuristic static findings. They do not prove that GDScript parses, a scene imports, a shader compiles, a test passes, a game runs, or an export succeeds. Output includes status counts, omitted-finding count, and coverage metadata when limits are reached.
+These results are heuristic static findings. They do not prove that GDScript parses, a scene imports, a shader compiles, a test passes, a game runs, or an export succeeds. Output includes `coverage` with scan counts, truncation, result-limit, and omitted-finding information. Prefer `coverage` in new clients. The duplicate top-level `stats` object is deprecated and remains only for backward compatibility.
 
 ## Resources
 
@@ -124,9 +146,11 @@ Resources provide read-only URI-addressable access to indexed canonical content.
 | Version information | `godomaster://version` | JSON |
 | Version gates | `godomaster://version-gates` | JSON |
 | Reference overview | `godomaster://reference/{id}` | Markdown |
+| Full reference | `godomaster://reference/{id}/full` | JSON |
+| Reference section | `godomaster://reference/{id}/section/{sectionId}` | JSON |
 | Acceptance checklist | `godomaster://checklists/{id}` | JSON |
 
-Reference and checklist templates enumerate the canonical reference IDs supported by the loaded skill index.
+Reference, full-reference, and checklist templates enumerate canonical reference IDs supported by the loaded skill index. The section template is URI-addressable but is not enumerated; use the catalog's section metadata or `godomaster_get_reference` to discover valid `sectionId` values. Full and section resources return `schemaVersion: 1` JSON with the reference ID, part, title, path, source line range, content hashes, and content. Full resources are complete and untruncated; the character cap on the `godomaster_get_reference` tool does not apply to them. Prefer overview or section reads for routine navigation and request `full` only when the whole document is needed.
 
 ## Prompts
 
@@ -146,8 +170,8 @@ Prompts return guidance text; they do not execute commands or modify files.
 The MVP is intentionally read-only:
 
 - No filesystem write APIs are used.
-- No Godot executable is launched.
-- No project scripts, scenes, shaders, tests, or exports are executed.
+- No Godot editor or project is launched, and no project scripts, scenes, shaders, tests, or exports are executed. The only permitted process is the explicitly configured, bounded `--version` probe.
+- `GODOMASTER_GODOT_PATH` is an optional executable override for detection only; it must resolve outside the project root and does not bypass protected-path rules.
 - No network requests are made by the server.
 - Static project reads are constrained to the configured project root by default; overriding that boundary requires `GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`.
 - Paths that escape the root are rejected.
@@ -173,7 +197,8 @@ When reporting results, distinguish:
 - **Server does not start:** verify Node.js 22+, run `npm run build`, and confirm the absolute `dist/index.js` path exists.
 - **Skill root error:** verify `GODOMASTER_SKILL_ROOT` points to the directory containing `SKILL.md` and `references/`.
 - **Project root error:** pass an absolute `projectRoot` or set `GODOMASTER_PROJECT_ROOT` to an existing directory.
-- **Static findings seem incomplete:** check the reported scan statistics and limitations; dynamic paths, blocked directories, large files, and truncation can reduce coverage.
+- **Canonical edits are not visible:** restart the MCP process or use the client's index/fingerprint refresh capability, then compare the catalog index hash.
+- **Static findings seem incomplete:** check `coverage` (not the deprecated `stats`) and the documented limitations; dynamic paths, blocked directories, large files, and truncation can reduce coverage.
 - **Client cannot see the server:** confirm the client configuration was reloaded after adding the `mcpServers` entry.
 
 ## License

@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
-import { readFile, readdir, stat } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
+import { execFile } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { promisify } from "node:util";
 import test from "node:test";
-import { buildIndex } from "../../src/index/build-index.js";
-import { generateCode } from "../../src/tools/generate-code.js";
+import { buildIndex, computeIndexHash, INDEX_HASH_COVERAGE } from "../../src/index/build-index.js";
+import { loadSearchAliases } from "../../src/index/search.js";
+import { generateCode, listCodeTemplates, listReviewedCodeTemplates, type ReviewedCodeTemplate } from "../../src/tools/generate-code.js";
 import type { CodeTemplate } from "../../src/types.js";
+
+const execFileAsync = promisify(execFile);
 
 const TEMPLATE_IDS = [
   "characterbody2d",
@@ -17,12 +24,14 @@ const TEMPLATE_IDS = [
 
 const skillRoot = fileURLToPath(new URL("../../../.claude/skills/godomaster", import.meta.url));
 const templatesUrl = new URL("../../data/templates.json", import.meta.url);
+const aliasesUrl = new URL("../../data/search-aliases.json", import.meta.url);
+const mcpRoot = fileURLToPath(new URL("../..", import.meta.url));
 const realIndex = await buildIndex(skillRoot);
 
-async function readTemplates(): Promise<{ schemaVersion: number; templates: CodeTemplate[] }> {
+async function readTemplates(): Promise<{ schemaVersion: number; templates: ReviewedCodeTemplate[] }> {
   return JSON.parse(await readFile(templatesUrl, "utf8")) as {
     schemaVersion: number;
-    templates: CodeTemplate[];
+    templates: ReviewedCodeTemplate[];
   };
 }
 
@@ -50,6 +59,13 @@ test("templates.json contains exactly six curated metadata-only templates", asyn
     assert.ok(template.constraints.length > 0);
     assert.ok(template.acceptanceItemIds.length > 0);
     assert.equal(template.reviewStatus, "reviewed");
+    assert.ok(template.reviewer.trim().length > 0);
+    assert.match(template.reviewedAt, /^\d{4}-\d{2}-\d{2}$/);
+    const reviewedHashes = Array.isArray(template.reviewedSourceHash)
+      ? template.reviewedSourceHash
+      : [template.reviewedSourceHash];
+    assert.ok(reviewedHashes.length > 0);
+    assert.ok(reviewedHashes.every((hash) => /^[a-f0-9]{64}$/.test(hash)));
     assert.ok(template.minimumVersion === null || /^\d+\.\d+/.test(template.minimumVersion));
   }
 });
@@ -101,6 +117,12 @@ test("all templates resolve canonical reference sections, code blocks, and accep
     assert.equal(generated.code, expectedCode);
     assert.equal(generated.language, expectedBlocks[0]?.block.language);
     assert.equal(generated.written, false);
+    assert.equal(generated.reviewStatus, "reviewed");
+    assert.equal(generated.reviewWarning, undefined);
+    const reviewedHashes = Array.isArray(template.reviewedSourceHash)
+      ? template.reviewedSourceHash
+      : [template.reviewedSourceHash];
+    assert.deepEqual(generated.sources.map((source) => source.contentHash), reviewedHashes, template.id);
     assert.deepEqual(generated.constraints, template.constraints);
     assert.deepEqual(generated.dependencies, template.dependencies);
     assert.deepEqual(generated.acceptanceItemIds, template.acceptanceItemIds);
@@ -158,6 +180,8 @@ test("generateCode extracts current code from the index at runtime instead of em
   assert.equal(generated.code, `# Source: ${reference.path}:${block.lineStart}-${block.lineEnd} (${section.headingPath.join(" > ")})\n${block.content}`);
   assert.equal(generated.source.contentHash, "runtime-hash");
   assert.match(generated.code, /runtime-index-sentinel/);
+  assert.equal(generated.reviewStatus, "needs_fix");
+  assert.match(generated.reviewWarning ?? "", /does not match reviewedSourceHash/);
   assert.equal(generated.written, false);
 });
 
@@ -245,4 +269,170 @@ test("generateCode fails clearly for unknown templates and missing canonical sou
   assert.ok(helperSection);
   helperSection.codeBlocks = [];
   assert.throws(() => generateCode("save-json-migration", missingAdditionalBlock), /no code block/);
+});
+
+test("a changed secondary source block also invalidates the template review", () => {
+  const runtimeIndex = structuredClone(realIndex);
+  const reference = runtimeIndex.references.find((candidate) => candidate.id === "03-gdscript-pro");
+  const section = reference?.sections.find((candidate) => candidate.heading === "State Machine");
+  const secondBlock = section?.codeBlocks[1];
+  assert.ok(secondBlock);
+  secondBlock.contentHash = "0".repeat(64);
+
+  const generated = generateCode("state-machine", runtimeIndex);
+  assert.equal(generated.reviewStatus, "needs_fix");
+  assert.match(generated.reviewWarning ?? "", /state-machine/);
+});
+
+test("template and alias caches refresh when file fingerprints change", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "godomaster cache 刷新 "));
+  try {
+    const templatePath = join(directory, "templates.json");
+    const aliasPath = join(directory, "aliases.json");
+    const templateData = await readTemplates();
+    await writeFile(templatePath, JSON.stringify(templateData));
+    await writeFile(aliasPath, JSON.stringify({ version: 1, aliases: { cache: ["first"] } }));
+    const templateUrl = pathToFileURL(templatePath);
+    const aliasUrl = pathToFileURL(aliasPath);
+
+    assert.equal(listReviewedCodeTemplates(templateUrl)[0]?.title, templateData.templates[0]?.title);
+    assert.deepEqual(loadSearchAliases(aliasUrl).aliases.cache, ["first"]);
+    assert.equal("reviewer" in (listCodeTemplates(templateUrl)[0] ?? {}), false);
+
+    templateData.templates[0]!.title = "Refreshed Template Title";
+    await writeFile(templatePath, JSON.stringify(templateData));
+    await writeFile(aliasPath, JSON.stringify({ version: 1, aliases: { cache: ["second"] } }));
+
+    assert.equal(listReviewedCodeTemplates(templateUrl)[0]?.title, "Refreshed Template Title");
+    assert.deepEqual(loadSearchAliases(aliasUrl).aliases.cache, ["second"]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("indexHash covers templates and aliases and warns when they cannot be included", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "godomaster index hash "));
+  try {
+    const templatePath = join(directory, "templates.json");
+    const aliasPath = join(directory, "aliases.json");
+    const templateData = await readTemplates();
+    await writeFile(templatePath, JSON.stringify(templateData));
+    await writeFile(aliasPath, JSON.stringify({ version: 1, aliases: { cache: ["first"] } }));
+    const options = { templateUrl: pathToFileURL(templatePath), aliasesUrl: pathToFileURL(aliasPath) };
+
+    const first = await buildIndex(skillRoot, options);
+    const firstRuntimeHash = computeIndexHash(
+      first,
+      listReviewedCodeTemplates(options.templateUrl),
+      loadSearchAliases(options.aliasesUrl),
+    );
+    assert.equal(firstRuntimeHash, first.stats.indexHash);
+
+    templateData.templates[0]!.title = "Hash Coverage Changed";
+    await writeFile(templatePath, JSON.stringify(templateData));
+    const templateChanged = await buildIndex(skillRoot, options);
+    const templateRuntimeHash = computeIndexHash(
+      templateChanged,
+      listReviewedCodeTemplates(options.templateUrl),
+      loadSearchAliases(options.aliasesUrl),
+    );
+    assert.notEqual(templateRuntimeHash, firstRuntimeHash);
+    assert.notEqual(templateChanged.stats.indexHash, first.stats.indexHash);
+
+    await writeFile(aliasPath, JSON.stringify({ version: 1, aliases: { cache: ["second"] } }));
+    const aliasChanged = await buildIndex(skillRoot, options);
+    const aliasRuntimeHash = computeIndexHash(
+      aliasChanged,
+      listReviewedCodeTemplates(options.templateUrl),
+      loadSearchAliases(options.aliasesUrl),
+    );
+    assert.notEqual(aliasRuntimeHash, templateRuntimeHash);
+    assert.notEqual(aliasChanged.stats.indexHash, templateChanged.stats.indexHash);
+    assert.match(INDEX_HASH_COVERAGE, /templates/);
+    assert.match(INDEX_HASH_COVERAGE, /aliases/);
+
+    await writeFile(templatePath, "not json");
+    await writeFile(aliasPath, "not json");
+    const excluded = await buildIndex(skillRoot, options);
+    assert.ok(excluded.warnings.some((warning) => warning.includes("indexHash excludes templates")));
+    assert.ok(excluded.warnings.some((warning) => warning.includes("indexHash excludes search aliases")));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("release metadata lookup stays inside the explicit repository/plugin roots", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "godomaster release roots "));
+  try {
+    const repositoryRoot = join(directory, "repository root");
+    const fixtureSkillRoot = join(repositoryRoot, ".claude", "skills", "godomaster");
+    await mkdir(join(fixtureSkillRoot, "references"), { recursive: true });
+    await mkdir(join(repositoryRoot, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      join(fixtureSkillRoot, "SKILL.md"),
+      "---\nname: fixture\ndescription: Godot 4.3–4.6 fixture\n---\n# Fixture\n",
+    );
+    await writeFile(join(fixtureSkillRoot, "references", "00-workflow-and-versioning.md"), "# Workflow\n");
+    await writeFile(join(directory, "skill.json"), JSON.stringify({ version: "99.0.0" }));
+    await writeFile(
+      join(repositoryRoot, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "fixture", version: "7.8.9" }),
+    );
+
+    const pluginIndex = await buildIndex(fixtureSkillRoot);
+    assert.equal(pluginIndex.release.version, "7.8.9");
+    assert.equal(pluginIndex.release.source, "plugin.json");
+
+    await rm(join(repositoryRoot, ".claude-plugin", "plugin.json"));
+    const fallbackIndex = await buildIndex(fixtureSkillRoot);
+    assert.equal(fallbackIndex.release.source, "SKILL.md");
+    assert.ok(fallbackIndex.warnings.some((warning) => warning.includes("falls back to SKILL.md")));
+
+    await writeFile(join(repositoryRoot, "skill.json"), JSON.stringify({ version: "8.8.8" }));
+    const repositoryIndex = await buildIndex(fixtureSkillRoot);
+    assert.equal(repositoryIndex.release.version, "8.8.8");
+    assert.equal(repositoryIndex.release.source, "skill.json");
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("packed package passes real stdio smoke from an unrelated non-ASCII cwd", { timeout: 120_000 }, async () => {
+  const directory = await mkdtemp(join(tmpdir(), "godomaster packed smoke 打包 "));
+  try {
+    const installedPackage = join(directory, "installed package 安装");
+    const copiedRepository = join(directory, "repository root 仓库");
+    const copiedSkill = join(copiedRepository, ".claude", "skills", "godomaster");
+    await mkdir(installedPackage, { recursive: true });
+    await cp(skillRoot, copiedSkill, { recursive: true });
+    await cp(join(mcpRoot, "..", "skill.json"), join(copiedRepository, "skill.json"));
+
+    const npmCli = process.env.npm_execpath ?? join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      [npmCli, "pack", "--json", "--pack-destination", directory],
+      { cwd: mcpRoot, maxBuffer: 4 * 1024 * 1024 },
+    );
+    const jsonStart = stdout.indexOf("[");
+    assert.ok(jsonStart >= 0, `npm pack did not return JSON: ${stdout}`);
+    const packed = JSON.parse(stdout.slice(jsonStart)) as Array<{ filename: string }>;
+    const tarball = packed[0]?.filename;
+    assert.ok(tarball);
+    await execFileAsync("tar", ["-xzf", join(directory, tarball), "-C", installedPackage, "--strip-components=1"]);
+    await symlink(
+      join(mcpRoot, "node_modules"),
+      join(installedPackage, "node_modules"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+
+    const smokeScript = join(mcpRoot, "test", "packed-smoke.mjs");
+    const result = await execFileAsync(process.execPath, [smokeScript, installedPackage, copiedSkill], {
+      cwd: directory,
+      maxBuffer: 4 * 1024 * 1024,
+    });
+    assert.match(result.stdout, /Packed stdio smoke passed/);
+    assert.match(result.stdout, /Canonical skill SHA-256 tree hash: [a-f0-9]{64}/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

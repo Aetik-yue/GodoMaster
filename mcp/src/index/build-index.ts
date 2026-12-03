@@ -1,6 +1,9 @@
 import { readdir } from "node:fs/promises";
-import { resolve } from "node:path";
+import { homedir } from "node:os";
+import { basename, resolve } from "node:path";
 import { readTextFile } from "../lib/safe-fs.js";
+import { listReviewedCodeTemplates } from "../tools/generate-code.js";
+import { loadSearchAliases } from "./search.js";
 import type {
   AcceptanceItem,
   AcceptanceMethod,
@@ -33,6 +36,18 @@ interface SourceText {
   sha256: string;
 }
 
+interface ReleaseSource extends SourceText {
+  label: string;
+}
+
+export interface BuildIndexOptions {
+  templateUrl?: URL;
+  aliasesUrl?: URL;
+}
+
+export const INDEX_HASH_COVERAGE =
+  "release, references, routes, capabilities, templates, and search aliases";
+
 interface RawRouteRow {
   task: string;
   primary: string;
@@ -63,12 +78,48 @@ async function readOptional(
   }
 }
 
-async function findReleaseSource(skillRoot: string, filename: string): Promise<SourceText | null> {
-  let directory = skillRoot;
-  for (let depth = 0; depth <= 3; depth += 1) {
-    const source = await readOptional(directory, filename);
-    if (source) return source;
-    directory = resolve(directory, "..");
+function isUserHome(path: string): boolean {
+  const left = resolve(path);
+  const right = resolve(homedir());
+  return process.platform === "win32"
+    ? left.toLowerCase() === right.toLowerCase()
+    : left === right;
+}
+
+function canonicalRepositoryRoot(skillRoot: string): string | null {
+  const skillsDirectory = resolve(skillRoot, "..");
+  const claudeDirectory = resolve(skillsDirectory, "..");
+  if (basename(skillsDirectory) === "skills" && basename(claudeDirectory) === ".claude") {
+    const candidate = resolve(claudeDirectory, "..");
+    return isUserHome(candidate) ? null : candidate;
+  }
+  return null;
+}
+
+async function findReleaseSource(
+  skillRoot: string,
+  filename: string,
+): Promise<ReleaseSource | null> {
+  const repositoryRoot = isUserHome(skillRoot) ? null : canonicalRepositoryRoot(skillRoot);
+  const candidates: Array<{ root: string; path: string }> = isUserHome(skillRoot)
+    ? []
+    : [{ root: skillRoot, path: filename }];
+  if (repositoryRoot && repositoryRoot !== skillRoot) {
+    candidates.push({ root: repositoryRoot, path: filename });
+  }
+  if (filename === "skill.json") {
+    // Plugin metadata is accepted only at an explicit plugin root, never by
+    // walking arbitrary ancestors (which could accidentally read user files).
+    if (repositoryRoot) {
+      candidates.push({ root: repositoryRoot, path: ".claude-plugin/plugin.json" });
+    }
+    if (!isUserHome(skillRoot)) {
+      candidates.push({ root: skillRoot, path: ".claude-plugin/plugin.json" });
+    }
+  }
+  for (const candidate of candidates) {
+    const source = await readOptional(candidate.root, candidate.path);
+    if (source) return { ...source, label: basename(candidate.path) };
   }
   return null;
 }
@@ -466,7 +517,7 @@ function parseCapabilities(content: string, source: string): Capability[] {
 
 function parseRelease(
   workflow: SourceText | null,
-  metadataSource: SourceText | null,
+  metadataSource: ReleaseSource | null,
   changelogSource: SourceText | null,
   metadata: SkillMetadata,
   warnings: string[],
@@ -482,10 +533,10 @@ function parseRelease(
       if (typeof parsed.version === "string") version = parsed.version;
       if (typeof parsed.description === "string") description = parsed.description;
     } catch {
-      warnings.push("skill.json could not be parsed as JSON.");
+      warnings.push(`${metadataSource.label} could not be parsed as JSON.`);
     }
   } else {
-    warnings.push("skill.json is missing; release metadata falls back to SKILL.md.");
+    warnings.push("skill.json is missing in the skill/repository root and no plugin metadata was found; release metadata falls back to SKILL.md.");
   }
 
   let min = "unknown";
@@ -507,7 +558,7 @@ function parseRelease(
     if (fallbackRange) {
       min = fallbackRange.min;
       max = fallbackRange.max;
-      rangeSource = metadataSource ? "skill.json" : "SKILL.md";
+      rangeSource = metadataSource ? metadataSource.label : "SKILL.md";
     }
   }
   if (min === "unknown" || max === "unknown") {
@@ -564,7 +615,7 @@ function parseRelease(
   return {
     name,
     version: version || "unknown",
-    source: metadataSource ? "skill.json" : "SKILL.md",
+    source: metadataSource ? metadataSource.label : "SKILL.md",
     documentationRange: { min, max, source: rangeSource },
     validationEvidence,
     limitations,
@@ -581,7 +632,26 @@ function uniqueCodeBlocks(reference: ReferenceDoc): CodeBlock[] {
   return [...blocks.values()].sort((a, b) => a.lineStart - b.lineStart);
 }
 
-export async function buildIndex(skillRoot: string): Promise<SkillIndex> {
+export function computeIndexHash(
+  index: Pick<SkillIndex, "release" | "references" | "routes" | "capabilities">,
+  templates: unknown,
+  searchAliases: unknown,
+): string {
+  return sha256(JSON.stringify({
+    coverage: INDEX_HASH_COVERAGE,
+    release: index.release,
+    references: index.references,
+    routes: index.routes,
+    capabilities: index.capabilities,
+    templates,
+    searchAliases,
+  }));
+}
+
+export async function buildIndex(
+  skillRoot: string,
+  options: BuildIndexOptions = {},
+): Promise<SkillIndex> {
   const root = resolve(skillRoot);
   const skillSource = await readSource(root, "SKILL.md");
   const skillMetadata = parseSkillMetadata(skillSource.content);
@@ -657,13 +727,20 @@ export async function buildIndex(skillRoot: string): Promise<SkillIndex> {
     (total, reference) => total + uniqueCodeBlocks(reference).length,
     0,
   );
-  const hashPayload = JSON.stringify({
-    release,
-    references,
-    routes,
-    capabilities,
-  });
-  const indexHash = sha256(hashPayload);
+  let templates: ReturnType<typeof listReviewedCodeTemplates> | null = null;
+  let aliases: ReturnType<typeof loadSearchAliases> | null = null;
+  try {
+    templates = options.templateUrl ? listReviewedCodeTemplates(options.templateUrl) : listReviewedCodeTemplates();
+  } catch (error) {
+    warnings.push(`indexHash excludes templates because they could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  try {
+    aliases = options.aliasesUrl ? loadSearchAliases(options.aliasesUrl) : loadSearchAliases();
+  } catch (error) {
+    warnings.push(`indexHash excludes search aliases because they could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  const indexHash = computeIndexHash({ release, references, routes, capabilities }, templates, aliases);
 
   return {
     release,

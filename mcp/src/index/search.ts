@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { sha256 } from "./markdown.js";
 import type {
   ReferenceDoc,
   SearchOutput,
@@ -16,10 +17,13 @@ export interface SearchKnowledgeInput {
   offset?: number | undefined;
 }
 
-interface AliasData {
+export interface AliasData {
   version: number;
   aliases: Record<string, string[]>;
 }
+
+const DEFAULT_ALIAS_URL = new URL("../../data/search-aliases.json", import.meta.url);
+const ALIAS_CACHE = new Map<string, { fingerprint: string; data: AliasData }>();
 
 interface CorpusEntry {
   reference: ReferenceDoc;
@@ -40,9 +44,14 @@ const CONTENT_TYPE_ORDER: Record<SearchContentType, number> = {
   code: 4,
 };
 
-function loadAliases(): AliasData {
-  const url = new URL("../../data/search-aliases.json", import.meta.url);
-  const parsed = JSON.parse(readFileSync(url, "utf8")) as Partial<AliasData>;
+export function loadSearchAliases(url: URL = DEFAULT_ALIAS_URL): AliasData {
+  const key = url.href;
+  const raw = readFileSync(url, "utf8");
+  const fingerprint = sha256(raw);
+  const cached = ALIAS_CACHE.get(key);
+  if (cached?.fingerprint === fingerprint) return cached.data;
+
+  const parsed = JSON.parse(raw) as Partial<AliasData>;
   if (!parsed.aliases || typeof parsed.aliases !== "object") {
     throw new Error("search-aliases.json must contain an aliases object.");
   }
@@ -51,10 +60,10 @@ function loadAliases(): AliasData {
     if (!Array.isArray(values)) continue;
     aliases[key.toLowerCase()] = values.filter((value): value is string => typeof value === "string");
   }
-  return { version: parsed.version ?? 1, aliases };
+  const data = { version: parsed.version ?? 1, aliases };
+  ALIAS_CACHE.set(key, { fingerprint, data });
+  return data;
 }
-
-const ALIASES = loadAliases();
 
 export function tokenize(value: string): string[] {
   const matches = value.toLowerCase().match(
@@ -86,7 +95,9 @@ function expandQuery(query: string): { terms: string[]; aliasesUsed: string[] } 
   const terms = [...originalTerms];
   const aliasesUsed: string[] = [];
 
-  for (const [alias, targets] of Object.entries(ALIASES.aliases)) {
+  const aliases = loadSearchAliases().aliases;
+
+  for (const [alias, targets] of Object.entries(aliases)) {
     const isCjk = /\p{Script=Han}/u.test(alias);
     const applies = isCjk
       ? normalizedQuery.includes(alias)

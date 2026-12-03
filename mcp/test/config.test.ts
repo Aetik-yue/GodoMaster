@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -21,6 +21,7 @@ test("resolveProjectRoot keeps explicit paths inside the configured project sand
     skillRoot: root,
     projectRoot: root,
     allowProjectRootOverride: false,
+    godotPath: null,
   };
 
   assert.equal(resolveProjectRoot(undefined, config), realpathSync(root));
@@ -42,9 +43,31 @@ test("resolveProjectRoot allows an explicit outside path only when override is e
     skillRoot: root,
     projectRoot: root,
     allowProjectRootOverride: true,
+    godotPath: null,
   };
 
   assert.equal(resolveProjectRoot(outside, config), realpathSync(outside));
+});
+
+test("resolveConfig validates absolute directories and Godot executable files", async (t) => {
+  const root = await makeDirectory(t, "godomaster-config-paths-");
+  const godot = join(root, "Godot.exe");
+  await writeFile(godot, "fake godot");
+  const env = {
+    GODOMASTER_SKILL_ROOT: root,
+    GODOMASTER_PROJECT_ROOT: root,
+    GODOMASTER_GODOT_PATH: godot,
+  };
+
+  assert.equal(resolveConfig(env).godotPath, realpathSync(godot));
+  assert.throws(
+    () => resolveConfig({ ...env, GODOMASTER_SKILL_ROOT: "relative/skill" }),
+    /must be an absolute path/,
+  );
+  assert.throws(
+    () => resolveConfig({ ...env, GODOMASTER_GODOT_PATH: root }),
+    /is not a file/,
+  );
 });
 
 test("resolveConfig enables project-root override only for the explicit 1 switch", async (t) => {
