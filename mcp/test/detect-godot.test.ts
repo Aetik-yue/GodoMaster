@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -70,7 +71,7 @@ renderer/rendering_method="gl_compatibility"
   assert.equal(result.engine.raw, "4.4.1.stable.official.954a8f2e6");
   assert.equal(result.engine.rawVersion, result.engine.raw);
   assert.equal(result.engine.prerelease, false);
-  assert.equal(result.engine.executablePath, binary);
+  assert.equal(result.engine.executablePath, realpathSync(binary));
   assert.deepEqual(result.engine.probeArgv, ["--version"]);
   assert.equal(result.engine.godotInvoked, true);
   assert.equal(result.versionInfo.requestedEngineVersion, "4.4.1");
