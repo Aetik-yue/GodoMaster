@@ -9,6 +9,20 @@ All notable changes to GodoMaster are documented in this file.
 - Added a read-only stdio MCP MVP with canonical knowledge search, reference resources, version evidence, static project inspection, acceptance planning, and six curated code templates.
 - Added MCP stdio integration, path-safety, read-only invariance, and cross-platform CI coverage.
 
+### Changed
+
+- Added concrete MCP output schemas and `schemaVersion: 1` to every tool response.
+- Added project-root sandboxing with an explicit opt-in override and Windows case-insensitive protected-path checks.
+- Added static-audit summaries, coverage, omitted-finding counts, and stricter result limits.
+- Made acceptance `validationDepth` affect required-depth markers and ordering without dropping checklist items.
+- Extended the save template to concatenate canonical JSON helpers with the save manager.
+
+### Fixed
+
+- Unified canonical `StateMachine`, `ObjectPool`, `Hurtbox`, `HealthComponent`, and `ItemData` contracts across references.
+- Corrected object-pool state tracking, TileMapPattern APIs, navigation rebaking, lobby registration, health-bar animation, dialog queue reentry, and audio request races.
+- Corrected Godot version annotations for `@warning_ignore`, `static var`, and GdUnit4 compatibility guidance.
+
 ## [2.1.0] - 2026-12-02
 
 ### Removed

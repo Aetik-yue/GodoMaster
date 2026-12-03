@@ -19,121 +19,32 @@ triggers:
 
 Build intelligent game AI using state machines, behavior trees, utility AI, and Godot's navigation system.
 
-## State Machine Deep Dive
+## State Machines for AI
 
-State machines are the foundation of game AI. Godot doesn't provide a built-in state machine node — you implement them with GDScript.
+The canonical `StateMachine` and `State` classes live in [GDScript Pro](03-gdscript-pro.md#state-machine). Reuse those classes for AI instead of maintaining a second implementation here.
 
-### Basic State Machine
-
-```gdscript
-# res://scripts/ai/state_machine.gd
-class_name StateMachine
-extends Node
-
-@export var initial_state: State
-var current_state: State
-var states: Dictionary = {}
-
-func _ready() -> void:
-    for child in get_children():
-        if child is State:
-            states[child.name.to_lower()] = child
-            child.state_machine = self
-    if initial_state:
-        current_state = initial_state
-        current_state.enter()
-
-func _physics_process(delta: float) -> void:
-    if current_state:
-        current_state.physics_update(delta)
-
-func transition_to(target_state: StringName) -> void:
-    var new_state := states.get(target_state.to_lower()) as State
-    if not new_state:
-        push_warning("State not found: %s" % target_state)
-        return
-    if current_state:
-        current_state.exit()
-    current_state = new_state
-    current_state.enter()
-```
-
-### State Base Class
+Use state children such as `Idle`, `Patrol`, `Chase`, `Attack`, and `Flee`. Keep perception and decision-making in the AI controller or a blackboard, then request explicit transitions through `transition_to()`.
 
 ```gdscript
-# res://scripts/ai/state.gd
-class_name State
-extends Node
+# AI controller usage; StateMachine/State come from 03-gdscript-pro.md.
+extends Node2D
 
-var state_machine: StateMachine
+@export var attack_range := 100.0
+@onready var state_machine: StateMachine = $StateMachine
+@onready var health_component: HealthComponent = $HealthComponent
 
-func enter() -> void:
-    pass
-
-func exit() -> void:
-    pass
-
-func physics_update(_delta: float) -> void:
-    pass
-
-func update(_delta: float) -> void:
-    pass
-```
-
-### Hierarchical State Machines (HSM)
-
-For complex AI, nest state machines so each state can contain its own sub-state machine.
-
-```gdscript
-# CombatState contains its own sub-states: Melee, Ranged, Flee
-# res://scripts/ai/states/combat_state.gd
-class_name CombatState
-extends State
-
-var sub_machine: StateMachine
-
-func enter() -> void:
-    sub_machine = $CombatStateMachine
-    sub_machine.transition_to(&"melee")
-
-func physics_update(delta: float) -> void:
-    # Delegate to the sub-state machine
-    if sub_machine:
-        sub_machine._physics_process(delta)
-
-func exit() -> void:
-    if sub_machine and sub_machine.current_state:
-        sub_machine.current_state.exit()
-```
-
-### Pushdown Automata
-
-Stack-based state machine that remembers previous states for natural "go back" behavior.
-
-```gdscript
-# res://scripts/ai/pushdown_state_machine.gd
-class_name PushdownStateMachine
-extends StateMachine
-
-var _state_stack: Array[State] = []
-
-func push_state(target_state: StringName) -> void:
-    if current_state:
-        current_state.exit()
-        _state_stack.push_back(current_state)
-    var new_state := states.get(target_state.to_lower()) as State
-    current_state = new_state
-    current_state.enter()
-
-func pop_state() -> void:
-    if current_state:
-        current_state.exit()
-    if _state_stack.size() > 0:
-        current_state = _state_stack.pop_back()
-        current_state.enter()
+func choose_ai_state(target: Node2D) -> void:
+    if health_component.current_health <= 0:
+        state_machine.transition_to(&"dead")
+    elif target == null:
+        state_machine.transition_to(&"patrol")
+    elif global_position.distance_to(target.global_position) <= attack_range:
+        state_machine.transition_to(&"attack")
     else:
-        current_state = null
+        state_machine.transition_to(&"chase")
 ```
+
+For hierarchical or pushdown behavior, compose or extend the canonical classes in the project, or use an addon that provides HSM support. Do not duplicate the base `StateMachine` / `State` contract in multiple references.
 
 ---
 
@@ -337,9 +248,13 @@ extends Consideration
 
 func score(actor: Node) -> float:
     var health_component := actor.get_node_or_null("HealthComponent") as HealthComponent
-    if not health_component:
+    if not health_component or health_component.max_health <= 0:
         return 0.0
-    return float(health_component.current) / float(health_component.maximum)
+    return clampf(
+        float(health_component.current_health) / float(health_component.max_health),
+        0.0,
+        1.0
+    )
 
 class_name EnemyProximityConsideration
 extends Consideration
@@ -515,8 +430,7 @@ func rebake_nav_mesh() -> void:
     var region := %NavigationRegion3D as NavigationRegion3D
     # Use the baked navigation mesh resource
     var nav_mesh := region.navigation_mesh
-    # Clear and re-bake
-    NavigationServer3D.region_set_map(region.get_rid(), NavigationServer3D.map_get_rid(region))
+    # Re-bake through the region node.
     region.bake_navigation_mesh()
 ```
 
@@ -669,6 +583,8 @@ func _draw_nav_path() -> void:
 ## Related References
 
 - [Workflow & Versioning](00-workflow-and-versioning.md)
+- [GDScript Pro — canonical StateMachine](03-gdscript-pro.md#state-machine)
+- [Godot Nodes & Scenes — HealthComponent](04-godot-nodes-scenes.md#health-component)
 - [Godot Physics](07-godot-physics.md)
 - [Godot Animation](08-godot-animation.md)
 - [Godot Performance](13-godot-performance.md)

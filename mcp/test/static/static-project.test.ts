@@ -40,6 +40,18 @@ function findingIds(output: Awaited<ReturnType<typeof inspectProjectStatic>>): s
   return output.findings.map((finding) => finding.ruleId);
 }
 
+function assertSummaryMatchesFindings(
+  output: Awaited<ReturnType<typeof inspectProjectStatic>>,
+): void {
+  const expected = { pass: 0, fail: 0, warn: 0, info: 0 };
+  for (const finding of output.findings) expected[finding.status] += 1;
+  assert.deepEqual(output.summary, expected);
+  assert.equal(
+    Object.values(output.summary).reduce((total, count) => total + count, 0),
+    output.findings.length,
+  );
+}
+
 test("static audit reports missing project, main scene, autoload, preload, and ExtResource paths", async (t) => {
   const root = await makeProject(t);
   await put(
@@ -69,6 +81,9 @@ test("static audit reports missing project, main scene, autoload, preload, and E
   assert.ok(findingIds(output).includes("project.autoload.missing"));
   assert.ok(findingIds(output).includes("resource.load.missing"));
   assert.ok(findingIds(output).includes("scene.ext_resource.missing"));
+  assertSummaryMatchesFindings(output);
+  assert.equal(output.omittedFindingCount, 0);
+  assert.equal(output.coverage.resultLimitReached, false);
   assert.equal(output.execution.godotInvoked, false);
   assert.equal(output.execution.testsRun, false);
 });
@@ -162,6 +177,55 @@ test("static audit enforces the file-count limit", async (t) => {
   assert.equal(output.stats.truncated, true);
   assert.ok(findingIds(output).includes("audit.file_limit"));
   assert.equal(output.stats.filesScanned <= 2_000, true);
+  assert.equal(output.coverage.filesScanned, output.stats.filesScanned);
+  assert.equal(output.coverage.filesSkipped, output.stats.filesSkipped);
+  assert.equal(output.coverage.truncated, true);
+  assertSummaryMatchesFindings(output);
+});
+
+test("static audit includes the result-limit warning inside the 500-finding cap", async (t) => {
+  const root = await makeProject(t);
+  await put(root, "project.godot", "config_version=5\n");
+  await put(
+    root,
+    "scripts/many.gd",
+    Array.from(
+      { length: 510 },
+      (_, index) => `preload("res://missing_${index}.tscn")`,
+    ).join("\n"),
+  );
+
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+
+  assert.ok(output.findings.length <= 500);
+  assert.equal(output.findings.at(-1)?.ruleId, "audit.result_limit");
+  assert.equal(output.findings.at(-1)?.status, "warn");
+  assert.ok(output.omittedFindingCount > 0);
+  assert.equal(output.coverage.resultLimitReached, true);
+  assert.equal(output.coverage.truncated, true);
+  assert.equal(output.stats.truncated, true);
+  assertSummaryMatchesFindings(output);
+});
+
+test("static audit character budget includes the result-limit warning", async (t) => {
+  const root = await makeProject(t);
+  await put(root, "project.godot", "config_version=5\n");
+  const dynamicArgument = `"res://scenes/" + "${"x".repeat(120)}" + ".tscn"`;
+  await put(
+    root,
+    "scripts/dynamic.gd",
+    Array.from({ length: 120 }, () => `load(${dynamicArgument})`).join("\n"),
+  );
+
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+
+  assert.ok(output.findings.length < 500);
+  assert.equal(output.findings.at(-1)?.ruleId, "audit.result_limit");
+  assert.ok(output.omittedFindingCount > 0);
+  assert.equal(output.coverage.resultLimitReached, true);
+  assert.equal(output.coverage.truncated, true);
+  assert.ok(JSON.stringify(output.findings).length <= 24_000);
+  assertSummaryMatchesFindings(output);
 });
 
 test("static audit does not follow escaping paths or inspect blocked and binary content", async (t) => {

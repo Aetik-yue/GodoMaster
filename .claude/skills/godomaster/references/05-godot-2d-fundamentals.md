@@ -120,9 +120,13 @@ TileSet → Terrain Set → Add Terrain Set
 ```gdscript
 extends TileMapLayer
 
+@export var source_id := 0
+@export var atlas_coords := Vector2i.ZERO
+@export var alternative_tile := 0
+
 func _ready() -> void:
-    # Get tile at position
-    var tile_pos := local_to_map(global_position)
+    # Convert a world position into this layer's local space, then into map coordinates.
+    var tile_pos := local_to_map(to_local(global_position))
     var tile_data := get_cell_tile_data(tile_pos)
 
     # Set tile
@@ -142,21 +146,34 @@ func _ready() -> void:
 ```
 
 ### TileMapPattern (4.3+)
-Copy and paste tile patterns as reusable resources.
+Copy and paste tile patterns as reusable resources. `TileMapLayer.get_pattern()` accepts an `Array[Vector2i]`, not a `Rect2i`; build that array from the cells you want to copy. Pattern coordinates are normalized internally, and `set_pattern()` places the normalized pattern at the supplied map coordinate.
 
 ```gdscript
-# Get a pattern from painted tiles
-var pattern := get_pattern(Rect2i(Vector2i(0, 0), Vector2i(3, 3)))
+extends TileMapLayer
 
-# Set a pattern at a position
-set_pattern(position, pattern)
+func copy_pattern(from_rect: Rect2i) -> TileMapPattern:
+    var cells: Array[Vector2i] = []
+    for y in range(from_rect.position.y, from_rect.end.y):
+        for x in range(from_rect.position.x, from_rect.end.x):
+            cells.append(Vector2i(x, y))
+    return get_pattern(cells)
+
+func place_pattern_at_map_position(pattern: TileMapPattern, map_position: Vector2i) -> void:
+    set_pattern(map_position, pattern)
+
+func place_pattern_at_global_position(pattern: TileMapPattern, target_global_position: Vector2) -> void:
+    var map_position := local_to_map(to_local(target_global_position))
+    set_pattern(map_position, pattern)
 
 # Save pattern as .tres for reuse
-ResourceSaver.save(pattern, "res://resources/tile_patterns/corner.tres")
+func save_pattern(pattern: TileMapPattern, path: String) -> Error:
+    return ResourceSaver.save(pattern, path)
 
 # Load and use a saved pattern
-var saved_pattern := load("res://resources/tile_patterns/corner.tres") as TileMapPattern
-set_pattern(target_pos, saved_pattern)
+func load_and_place_pattern(path: String, target_global_position: Vector2) -> void:
+    var saved_pattern := load(path) as TileMapPattern
+    if saved_pattern:
+        place_pattern_at_global_position(saved_pattern, target_global_position)
 ```
 
 ### TileSetScenesCollectionSource (4.3+)
@@ -347,6 +364,12 @@ func zoom_in(target_zoom: Vector2 = Vector2(2, 2), duration: float = 0.5) -> voi
     var tween := create_tween()
     tween.tween_property(self, "zoom", target_zoom, duration)
 ```
+
+## Related References
+
+- [Godot Nodes & Scenes](04-godot-nodes-scenes.md)
+- [Godot Physics](07-godot-physics.md)
+- [Godot Performance](13-godot-performance.md)
 
 ## Verification Checklist
 - [ ] Coordinate system understood (Y-down)

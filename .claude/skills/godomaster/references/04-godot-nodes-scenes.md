@@ -229,25 +229,20 @@ func heal(amount: int) -> void:
 ```
 
 ### Hitbox/Hurtbox Pattern
+
+`Hitbox` describes an attack; `Hurtbox` emits the canonical `hurt(damage, knockback)` signal. The canonical scripts and projectile integration live in [Godot Physics](07-godot-physics.md#hitboxhurtbox-system); do not redefine them in scene documents.
+
 ```gdscript
-# hitbox.gd
-class_name Hitbox
-extends Area2D
+# Connect the canonical Hurtbox signal from the owning entity.
+extends Node2D
 
-@export var damage := 10
-
-# hurtbox.gd
-class_name Hurtbox
-extends Area2D
-
-signal hurt(damage: int)
+@onready var hurtbox: Area2D = $Hurtbox
 
 func _ready() -> void:
-    area_entered.connect(_on_area_entered)
+    hurtbox.connect("hurt", _on_hurt)
 
-func _on_area_entered(area: Area2D) -> void:
-    if area is Hitbox:
-        hurt.emit(area.damage)
+func _on_hurt(damage: int, knockback: Vector2) -> void:
+    print("Received %d damage with knockback %s" % [damage, knockback])
 ```
 
 ### Movement Component
@@ -279,8 +274,8 @@ func calculate_velocity(direction: Vector2, delta: float) -> Vector2:
 
 ### When to Use Inheritance (class_name)
 - Base classes for common behavior: `class_name Enemy`
-- Utility classes: `class_name StateMachine`
-- Data classes: `class_name ItemData extends Resource`
+- Utility classes: `class_name StateMachine` (canonical implementation in [GDScript Pro](03-gdscript-pro.md#state-machine))
+- Data classes: `class_name ItemData extends Resource` (canonical definition in [Architecture & Tooling](18-godot-architecture-tooling.md#defining-a-custom-resource))
 
 ### Scene Organization Rules
 1. **One primary entity per scene** — Player scene = player logic only
@@ -288,6 +283,13 @@ func calculate_velocity(direction: Vector2, delta: float) -> Vector2:
 3. **Group for queries** — `add_to_group("enemies")` for batch operations
 4. **Signals for communication** — never reach into another scene's children directly
 5. **Composition over deep inheritance** — use components as child nodes
+
+## Related References
+
+- [GDScript Pro](03-gdscript-pro.md)
+- [Godot Physics](07-godot-physics.md)
+- [Godot UI Design](09-godot-ui-design.md)
+- [Godot Architecture & Tooling](18-godot-architecture-tooling.md)
 
 ## Verification Checklist
 - [ ] Scene tree is shallow (max 4-5 levels deep)

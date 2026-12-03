@@ -10,6 +10,15 @@ import { getVersionInfo } from "./tools/get-version-info.js";
 import { planAcceptance } from "./tools/plan-acceptance.js";
 import { inspectProjectStatic } from "./tools/inspect-project-static.js";
 import { generateCode } from "./tools/generate-code.js";
+import {
+  acceptancePlanOutputSchema,
+  catalogOutputSchema,
+  generatedCodeOutputSchema,
+  referenceOutputSchema,
+  searchOutputSchema,
+  staticAuditOutputSchema,
+  versionInfoOutputSchema,
+} from "./schemas.js";
 import type { SkillIndex } from "./types.js";
 
 const readOnlyAnnotations = {
@@ -19,12 +28,11 @@ const readOnlyAnnotations = {
   openWorldHint: false,
 } as const;
 
-const looseOutputSchema = z.object({}).passthrough();
-
 function textResult(data: unknown) {
+  const structured = { schemaVersion: 1 as const, ...(data as Record<string, unknown>) };
   return {
-    content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }],
-    structuredContent: data as Record<string, unknown>,
+    content: [{ type: "text" as const, text: JSON.stringify(structured, null, 2) }],
+    structuredContent: structured,
   };
 }
 
@@ -66,7 +74,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
         domain: z.string().min(1).max(120).optional(),
         includeSections: z.boolean().optional(),
       }),
-      outputSchema: looseOutputSchema,
+      outputSchema: catalogOutputSchema,
       annotations: readOnlyAnnotations,
     },
     (input) => guarded(() => catalog(index, input)),
@@ -84,7 +92,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
         limit: z.number().int().min(1).max(20).optional(),
         offset: z.number().int().min(0).optional(),
       }),
-      outputSchema: looseOutputSchema,
+      outputSchema: searchOutputSchema,
       annotations: readOnlyAnnotations,
     },
     (input) => guarded(() => searchKnowledge(index, input)),
@@ -102,7 +110,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
         includeRelated: z.boolean().optional(),
         maxChars: z.number().int().min(1_000).max(30_000).optional(),
       }),
-      outputSchema: looseOutputSchema,
+      outputSchema: referenceOutputSchema,
       annotations: readOnlyAnnotations,
     },
     (input) => guarded(() => getReference(index, input)),
@@ -117,7 +125,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
         engineVersion: z.string().min(1).max(80).optional(),
         capability: z.string().min(1).max(160).optional(),
       }),
-      outputSchema: looseOutputSchema,
+      outputSchema: versionInfoOutputSchema,
       annotations: readOnlyAnnotations,
     },
     (input) => guarded(() => getVersionInfo(index, input)),
@@ -132,7 +140,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
         projectRoot: z.string().min(1).optional(),
         engineVersion: z.string().min(1).max(80).optional(),
       }),
-      outputSchema: looseOutputSchema,
+      outputSchema: staticAuditOutputSchema,
       annotations: readOnlyAnnotations,
     },
     (input) => guarded(async () => {
@@ -152,10 +160,9 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
         companionReferences: z.array(z.string()).max(2).optional(),
         engineVersion: z.string().min(1).max(80).optional(),
         risk: z.enum(["low", "medium", "high"]).optional(),
-        validationDepth: z.enum(["parser", "unit", "scene", "runtime", "export", "performance"]).optional(),
-        projectRoot: z.string().min(1).optional(),
+        validationDepth: z.enum(["document_review", "static_check", "parser", "unit", "scene", "runtime", "visual", "export", "performance"]).optional(),
       }),
-      outputSchema: looseOutputSchema,
+      outputSchema: acceptancePlanOutputSchema,
       annotations: readOnlyAnnotations,
     },
     (input) => guarded(() => planAcceptance(index, input)),
@@ -169,7 +176,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
       inputSchema: z.object({
         templateId: z.string().min(1).max(120),
       }),
-      outputSchema: looseOutputSchema,
+      outputSchema: generatedCodeOutputSchema,
       annotations: readOnlyAnnotations,
     },
     (input) => guarded(() => generateCode(input.templateId, index)),

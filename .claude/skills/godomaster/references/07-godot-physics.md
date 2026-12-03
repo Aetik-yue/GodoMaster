@@ -106,6 +106,9 @@ func _on_area_entered(area: Area2D) -> void:
 ```
 
 ### Hitbox/Hurtbox System
+
+The component definitions and canonical `hurt(damage, knockback)` contract are in [Godot Nodes & Scenes](04-godot-nodes-scenes.md#hitboxhurtbox-pattern). The same signal is used by projectiles below.
+
 ```gdscript
 # hitbox.gd
 class_name Hitbox
@@ -113,7 +116,9 @@ extends Area2D
 
 @export var damage := 10
 @export var knockback_force := 200.0
+```
 
+```gdscript
 # hurtbox.gd
 class_name Hurtbox
 extends Area2D
@@ -280,15 +285,25 @@ add_child(joint)
 
 ### Bullet Pattern (2D)
 ```gdscript
+class_name Bullet
 extends Area2D
 
 @export var speed := 600.0
 @export var damage := 10
+@export var knockback_force := 100.0
 @export var direction := Vector2.RIGHT
+
+var pool: ObjectPool
 
 func _ready() -> void:
     body_entered.connect(_on_body_entered)
     area_entered.connect(_on_area_entered)
+    rotation = direction.angle()
+
+func launch(pos: Vector2, dir: Vector2, owner_pool: ObjectPool) -> void:
+    pool = owner_pool
+    global_position = pos
+    direction = dir.normalized()
     rotation = direction.angle()
 
 func _physics_process(delta: float) -> void:
@@ -297,40 +312,46 @@ func _physics_process(delta: float) -> void:
 func _on_body_entered(body: Node2D) -> void:
     if body.has_method("take_damage"):
         body.take_damage(damage)
-    queue_free()
+    _release()
 
 func _on_area_entered(area: Area2D) -> void:
     if area is Hurtbox:
-        area.hurt.emit(damage, direction * 100)
-    queue_free()
+        area.hurt.emit(damage, direction * knockback_force)
+    _release()
+
+func _release() -> void:
+    if is_instance_valid(pool):
+        pool.release(self)
+    else:
+        queue_free()
+
+# ObjectPool lifecycle hooks keep pooled bullets out of collision/rendering while idle.
+func on_pool_acquire() -> void:
+    monitoring = true
+    monitorable = true
+    visible = true
+
+func on_pool_release() -> void:
+    monitoring = false
+    monitorable = false
+    visible = false
 ```
 
 ### Object Pool for Bullets
+
+Use the canonical [`ObjectPool`](13-godot-performance.md#object-pooling) and configure it with `bullet.tscn`. Because the pool returns `Node`, cast to the explicit `Bullet` type before assigning the custom `direction` property (or use `set(&"direction", dir)` when the concrete type is intentionally dynamic).
+
 ```gdscript
-class_name BulletPool
-extends Node
-
-@export var bullet_scene: PackedScene
-@export var pool_size := 50
-
-var pool: Array[Node2D] = []
-
-func _ready() -> void:
-    for i in pool_size:
-        var bullet := bullet_scene.instantiate() as Node2D
-        bullet.visible = false
-        bullet.process_mode = Node.PROCESS_MODE_DISABLED
-        add_child(bullet)
-        pool.append(bullet)
+@onready var bullet_pool: ObjectPool
 
 func fire(pos: Vector2, dir: Vector2) -> void:
-    for bullet in pool:
-        if not bullet.visible:
-            bullet.global_position = pos
-            bullet.direction = dir
-            bullet.visible = true
-            bullet.process_mode = Node.PROCESS_MODE_INHERIT
-            return
+    var pooled_object := bullet_pool.acquire()
+    var bullet := pooled_object as Bullet
+    if bullet == null:
+        bullet_pool.release(pooled_object)
+        push_error("BulletPool scene must contain a Bullet script.")
+        return
+    bullet.launch(pos, dir, bullet_pool)
 ```
 
 ## Physics Best Practices
@@ -351,6 +372,7 @@ func fire(pos: Vector2, dir: Vector2) -> void:
 - [Workflow & Versioning](00-workflow-and-versioning.md)
 - [GDScript Pro](03-gdscript-pro.md)
 - [Godot Nodes & Scenes](04-godot-nodes-scenes.md)
+- [Godot Performance & Object Pooling](13-godot-performance.md)
 - [Godot AI & Behavior Systems](20-godot-ai-behavior.md)
 
 ## Verification Checklist

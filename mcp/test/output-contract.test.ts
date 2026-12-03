@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import test from "node:test";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import {
+  acceptancePlanOutputSchema,
+  catalogOutputSchema,
+  generatedCodeOutputSchema,
+  referenceOutputSchema,
+  searchOutputSchema,
+  staticAuditOutputSchema,
+  versionInfoOutputSchema,
+} from "../src/schemas.js";
+
+const repoRoot = resolve(import.meta.dirname, "../..");
+const skillRoot = join(repoRoot, ".claude", "skills", "godomaster");
+const serverEntry = join(repoRoot, "mcp", "dist", "index.js");
+
+test("all MCP tools advertise and return schema-versioned structured output", { timeout: 30_000 }, async () => {
+  const projectRoot = await mkdtemp(join(tmpdir(), "godomaster-output-contract-"));
+  await writeFile(join(projectRoot, "project.godot"), 'config_version=5\n\n[application]\nrun/main_scene="res://main.tscn"\n');
+  await writeFile(join(projectRoot, "main.tscn"), '[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n');
+
+  const client = new Client({ name: "godomaster-output-contract", version: "2.1.0" });
+  const transport = new StdioClientTransport({
+    command: process.execPath,
+    args: [serverEntry],
+    cwd: repoRoot,
+    env: {
+      GODOMASTER_SKILL_ROOT: skillRoot,
+      GODOMASTER_PROJECT_ROOT: projectRoot,
+    },
+    stderr: "pipe",
+  });
+
+  try {
+    await client.connect(transport);
+    const listed = await client.listTools();
+    for (const tool of listed.tools) {
+      assert.ok(tool.outputSchema && Object.keys(tool.outputSchema).length > 0, `${tool.name} has no output schema`);
+    }
+
+    const cases = [
+      { name: "godomaster_catalog", args: {}, schema: catalogOutputSchema },
+      { name: "godomaster_search_knowledge", args: { query: "存档", limit: 3 }, schema: searchOutputSchema },
+      { name: "godomaster_get_reference", args: { referenceId: "14-godot-file-io", part: "checklist" }, schema: referenceOutputSchema },
+      { name: "godomaster_get_version_info", args: { engineVersion: "4.4.1-stable" }, schema: versionInfoOutputSchema },
+      { name: "godomaster_inspect_project_static", args: { projectRoot }, schema: staticAuditOutputSchema },
+      {
+        name: "godomaster_plan_acceptance",
+        args: {
+          task: "Verify save migration",
+          primaryReference: "14-godot-file-io",
+          companionReferences: ["17-godot-testing"],
+          engineVersion: "4.4.1-stable",
+          validationDepth: "unit",
+        },
+        schema: acceptancePlanOutputSchema,
+      },
+      { name: "godomaster_generate_code", args: { templateId: "health-component" }, schema: generatedCodeOutputSchema },
+    ] as const;
+
+    for (const item of cases) {
+      const result = await client.callTool({ name: item.name, arguments: item.args });
+      assert.notEqual(result.isError, true, `${item.name} returned an error`);
+      assert.ok(result.structuredContent, `${item.name} returned no structuredContent`);
+      assert.equal((result.structuredContent as Record<string, unknown>).schemaVersion, 1);
+      item.schema.parse(result.structuredContent);
+    }
+  } finally {
+    await client.close();
+    await rm(projectRoot, { recursive: true, force: true });
+  }
+});

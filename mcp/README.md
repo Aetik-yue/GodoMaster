@@ -55,6 +55,8 @@ Configuration rules:
 - `command` must be `node` for this MVP.
 - `args[0]` must be the absolute path to the built `mcp/dist/index.js` file.
 - `GODOMASTER_SKILL_ROOT` should point to the canonical `.claude/skills/godomaster` directory, not a copied or generated mirror.
+- `GODOMASTER_PROJECT_ROOT` optionally fixes the default project root and acts as a sandbox boundary. Explicit tool `projectRoot` values must stay inside it.
+- `GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1` explicitly permits tool inputs to select a project root outside `GODOMASTER_PROJECT_ROOT`; it is disabled by default.
 - Use forward slashes in JSON paths, or escape Windows backslashes correctly.
 - The repository intentionally does not include an active `.mcp.json`. Copying or merging the example is a deliberate per-user action.
 - The Claude plugin marketplace installation does not automatically install, configure, or enable this MCP server.
@@ -66,7 +68,8 @@ If `GODOMASTER_SKILL_ROOT` is omitted, the server can resolve the canonical dire
 | Variable | Purpose |
 |----------|---------|
 | `GODOMASTER_SKILL_ROOT` | Absolute path to the canonical GodoMaster skill directory. |
-| `GODOMASTER_PROJECT_ROOT` | Default absolute Godot project root for static inspection and acceptance prechecks. |
+| `GODOMASTER_PROJECT_ROOT` | Default absolute Godot project root and sandbox boundary for static inspection. |
+| `GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE` | Set to `1` to allow explicit project roots outside the configured sandbox. Default: disabled. |
 | `CLAUDE_PLUGIN_ROOT` | Fallback plugin root used to locate `.claude/skills/godomaster`. |
 | `CLAUDE_PROJECT_DIR` | Fallback project root when `GODOMASTER_PROJECT_ROOT` is not set. |
 
@@ -89,8 +92,12 @@ All tools are annotated as read-only, non-destructive, idempotent, and closed-wo
 | `godomaster_get_reference` | Read a reference overview, checklist, section, or full document with source hashes and line numbers. | `referenceId`, `sectionId`, `part`, `includeRelated`, `maxChars` |
 | `godomaster_get_version_info` | Return release metadata, documented Godot range, version gates, and reported validation evidence. | `engineVersion`, `capability` |
 | `godomaster_inspect_project_static` | Perform read-only static checks on a Godot project. | `projectRoot`, `engineVersion` |
-| `godomaster_plan_acceptance` | Build a version-aware acceptance plan from canonical checklists. All items remain pending. | `task`, `primaryReference`, `companionReferences`, `engineVersion`, `risk`, `validationDepth`, `projectRoot` |
+| `godomaster_plan_acceptance` | Build a version-aware acceptance plan from canonical checklists. All items remain pending. | `task`, `primaryReference`, `companionReferences`, `engineVersion`, `risk`, `validationDepth` |
 | `godomaster_generate_code` | Return a curated canonical code template with source, constraints, dependencies, and acceptance items. No files are written. | `templateId` |
+
+All tools return `schemaVersion: 1` with structured content and advertise a concrete output schema. Text content contains the same JSON payload for clients that do not consume structured output.
+
+`godomaster_plan_acceptance` treats `validationDepth` as the minimum planned depth. It keeps every checklist item, marks `requiredForValidationDepth`, and assigns `plannedOrder` so clients can sequence work without silently dropping checks.
 
 ### Static inspection scope
 
@@ -105,7 +112,7 @@ All tools are annotated as read-only, non-destructive, idempotent, and closed-wo
 - Known version-sensitive API usage.
 - Fog shader and renderer compatibility.
 
-These results are heuristic static findings. They do not prove that GDScript parses, a scene imports, a shader compiles, a test passes, a game runs, or an export succeeds.
+These results are heuristic static findings. They do not prove that GDScript parses, a scene imports, a shader compiles, a test passes, a game runs, or an export succeeds. Output includes status counts, omitted-finding count, and coverage metadata when limits are reached.
 
 ## Resources
 
@@ -142,7 +149,7 @@ The MVP is intentionally read-only:
 - No Godot executable is launched.
 - No project scripts, scenes, shaders, tests, or exports are executed.
 - No network requests are made by the server.
-- Static project reads are constrained to the configured project root.
+- Static project reads are constrained to the configured project root by default; overriding that boundary requires `GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`.
 - Paths that escape the root are rejected.
 - `.git`, `.godot`, `node_modules`, and `.env*` paths are blocked.
 - Symbolic links and binary files are skipped during project scans.

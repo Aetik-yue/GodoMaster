@@ -59,3 +59,25 @@ test("safe filesystem rejects symlink escapes when the platform permits symlinks
   }
   await assert.rejects(() => resolveSafePath(root, "escape/secret.txt"), SafeFsError);
 });
+
+test("safe filesystem blocks mixed-case protected segments on Windows", { skip: process.platform !== "win32" }, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "godomaster-safe-case-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, ".GIT"));
+  await mkdir(join(root, ".GoDot"));
+  await mkdir(join(root, "NODE_MODULES"));
+  await writeFile(join(root, ".GIT", "blocked.gd"), "extends Node\n");
+  await writeFile(join(root, ".GoDot", "blocked.gd"), "extends Node\n");
+  await writeFile(join(root, "NODE_MODULES", "blocked.gd"), "extends Node\n");
+  await writeFile(join(root, ".ENV.local.gd"), "extends Node\n");
+  await writeFile(join(root, "allowed.gd"), "extends Node\n");
+
+  await assert.rejects(() => resolveSafePath(root, ".GIT/blocked.gd"), SafeFsError);
+  await assert.rejects(() => resolveSafePath(root, ".GoDot/blocked.gd"), SafeFsError);
+  await assert.rejects(() => resolveSafePath(root, "NODE_MODULES/blocked.gd"), SafeFsError);
+  await assert.rejects(() => resolveSafePath(root, ".ENV.local.gd"), SafeFsError);
+
+  const walked = await walkTextFiles(root, { maxFiles: 100, extensions: new Set(["gd"]) });
+  assert.deepEqual(walked.files.map((path) => path.split(/[\\/]/).at(-1)), ["allowed.gd"]);
+  assert.ok(walked.skipped >= 4);
+});

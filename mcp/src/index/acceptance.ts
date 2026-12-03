@@ -15,10 +15,9 @@ export interface PlanAcceptanceInput {
   engineVersion?: string | undefined;
   risk?: "low" | "medium" | "high" | undefined;
   validationDepth?: AcceptanceMethod | undefined;
-  projectRoot?: string | undefined;
 }
 
-const VALIDATION_DEPTHS = new Set<AcceptanceMethod>([
+const VALIDATION_DEPTHS: AcceptanceMethod[] = [
   "document_review",
   "static_check",
   "parser",
@@ -28,7 +27,11 @@ const VALIDATION_DEPTHS = new Set<AcceptanceMethod>([
   "visual",
   "export",
   "performance",
-]);
+];
+
+function validationDepthRank(method: AcceptanceMethod): number {
+  return VALIDATION_DEPTHS.indexOf(method);
+}
 
 function defaultDepth(risk: "low" | "medium" | "high"): AcceptanceMethod {
   if (risk === "low") return "parser";
@@ -73,28 +76,6 @@ function versionWarnings(
     if (lower !== null && upper !== null && (lower < 0 || upper > 0)) {
       warnings.push(
         `Godot ${normalizedEngine} is outside the documented ${range.min}–${range.max} range.`,
-      );
-    }
-
-    const minimums = new Map<string, string[]>();
-    for (const reference of selected) {
-      const content = reference.content.toLowerCase();
-      const pattern = /\b(\d+\.\d+(?:\.\d+)?)\s*\+/g;
-      let match: RegExpExecArray | null;
-      while ((match = pattern.exec(content)) !== null) {
-        const minimum = match[1];
-        if (!minimum) continue;
-        const comparison = compareGodotVersions(normalizedEngine, minimum);
-        if (comparison !== null && comparison < 0) {
-          const sources = minimums.get(minimum) ?? [];
-          sources.push(reference.id);
-          minimums.set(minimum, sources);
-        }
-      }
-    }
-    for (const [minimum, sources] of [...minimums.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-      warnings.push(
-        `Godot ${normalizedEngine} is below a documented ${minimum}+ requirement in ${[...new Set(sources)].join(", ")}.`,
       );
     }
 
@@ -160,27 +141,43 @@ export function planAcceptance(
         source: `${reference.path}:${item.sourceLine}`,
         applicability: item.condition ? "conditional" : "required",
         status: "pending",
+        requiredForValidationDepth: item.method,
+        plannedOrder: 0,
       });
     }
   }
 
   const risk = input.risk ?? "medium";
   const validationDepth = input.validationDepth ?? defaultDepth(risk);
-  if (!VALIDATION_DEPTHS.has(validationDepth)) {
+  if (!VALIDATION_DEPTHS.includes(validationDepth)) {
     throw new Error(`Unsupported validation depth: ${String(validationDepth)}`);
   }
+  const selectedDepthRank = validationDepthRank(validationDepth);
+  acceptanceItems.sort((left, right) => {
+    const leftRequired = validationDepthRank(left.requiredForValidationDepth) <= selectedDepthRank ? 0 : 1;
+    const rightRequired = validationDepthRank(right.requiredForValidationDepth) <= selectedDepthRank ? 0 : 1;
+    if (leftRequired !== rightRequired) return leftRequired - rightRequired;
+    if (leftRequired === 0) {
+      const depthDifference =
+        validationDepthRank(left.requiredForValidationDepth) -
+        validationDepthRank(right.requiredForValidationDepth);
+      if (depthDifference !== 0) return depthDifference;
+    }
+    return left.source.localeCompare(right.source) || left.id.localeCompare(right.id);
+  });
+  acceptanceItems.forEach((item, index) => {
+    item.plannedOrder = index;
+  });
 
   limitations.push(
     "This is a plan only: no tests were run and no Godot process was invoked.",
     "Checklist methods are deterministic heuristics; review them against the project before execution.",
     "Conditional items require an applicability decision and remain pending until reviewed.",
   );
-  if (input.projectRoot) {
-    limitations.push(`Project root was recorded for planning only: ${input.projectRoot}.`);
-  }
 
   return {
     task,
+    validationDepth,
     references: selected.map(({ reference, role }) => ({
       id: reference.id,
       role,

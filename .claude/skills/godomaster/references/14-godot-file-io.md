@@ -116,7 +116,7 @@ Linux: ~/.local/share/godot/app_userdata/[project_name]/
 
 ## JSON
 
-### Save/Load JSON
+### Save/Load JSON Helpers
 ```gdscript
 # Save JSON. Returns OK only when the data was written successfully.
 func save_json(path: String, data: Variant) -> Error:
@@ -153,7 +153,10 @@ func load_json(path: String) -> Variant:
         if error == OK:
             return json.data
     return null
+```
 
+### Save/Load JSON Usage
+```gdscript
 # Example usage
 func _ready() -> void:
     var save_data := {
@@ -551,22 +554,11 @@ for enemy in enemies:
 
 ## Resource-Based Data
 
-### Custom Resource
+### Custom Resource Data
+
+`ItemData` is defined once in [Godot Architecture & Tooling](18-godot-architecture-tooling.md#defining-a-custom-resource). Reuse that canonical resource instead of declaring another `ItemData` class in the save/load layer.
+
 ```gdscript
-# item_data.gd
-class_name ItemData
-extends Resource
-
-@export var id: String
-@export var name: String
-@export var description: String
-@export var icon: Texture2D
-@export var max_stack: int = 99
-@export var price: int = 0
-@export var item_type: ItemType
-
-enum ItemType { CONSUMABLE, WEAPON, ARMOR, MATERIAL }
-
 # enemy_data.gd
 class_name EnemyData
 extends Resource

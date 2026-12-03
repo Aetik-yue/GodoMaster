@@ -18,7 +18,7 @@ Implement robust testing workflows for Godot 4.x games using unit testing, integ
 
 ## GdUnit4 Unit Testing
 
-**GdUnit4** is the community-standard unit testing framework for Godot 4.x. It supports writing unit tests, scene tests, mocking, and command-line execution.
+**GdUnit4** is a third-party unit testing framework for Godot 4.x. It supports writing unit tests, scene tests, mocking, and command-line execution. GdUnit4 has its own release cycle, so pin a version or commit that is compatible with the project's Godot version instead of inferring GdUnit4 API availability from the Godot version alone.
 
 ### Installation
 1. Search for **GdUnit4** in the AssetLib tab inside the Godot editor, or download it from GitHub.
@@ -95,7 +95,7 @@ assert_object(player).is_instanceof(Player)
 assert_array(inventory).has_size(5)
 assert_array(inventory).contains(["sword", "shield"])
 
-# Files (4.4+ era GdUnit4)
+# Files (when provided by the installed GdUnit4 version)
 assert_file("res://save.dat").exists()
 assert_file("res://save.dat").is_empty()
 
@@ -103,9 +103,9 @@ assert_file("res://save.dat").is_empty()
 assert_that(health).is_between(0, 100)
 ```
 
-### Parameterized Tests (4.4+ era GdUnit4)
+### Parameterized Tests (GdUnit4-version dependent)
 
-Run the same test with different inputs for data-driven testing.
+Run the same test with different inputs for data-driven testing. Confirm that the pinned GdUnit4 version provides `@test_params` before using this syntax.
 
 ```gdscript
 # Each set of parameters creates a separate test case

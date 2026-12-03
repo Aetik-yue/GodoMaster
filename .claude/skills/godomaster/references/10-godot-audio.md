@@ -169,6 +169,11 @@ extends Node
 var sfx_pool: Array[AudioStreamPlayer] = []
 var pool_size := 10
 
+# One active tween and request token per long-form player prevents reentrant
+# play/stop calls from running overlapping fades against the same volume_db.
+var _request_ids: Dictionary = {}
+var _tweens: Dictionary = {}
+
 func _ready() -> void:
     music_player.bus = "Music"
     music_player.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -187,20 +192,10 @@ func _ready() -> void:
 
 # --- Music ---
 func play_music(stream: AudioStream, fade_time: float = 1.0) -> void:
-    if music_player.stream == stream and music_player.playing:
-        return
-
-    if music_player.playing:
-        await fade_out(music_player, fade_time)
-
-    music_player.stream = stream
-    music_player.volume_db = -80.0
-    music_player.play()
-    await fade_in(music_player, fade_time)
+    _play_stream(music_player, stream, fade_time)
 
 func stop_music(fade_time: float = 1.0) -> void:
-    await fade_out(music_player, fade_time)
-    music_player.stop()
+    _stop_stream(music_player, fade_time)
 
 # --- SFX ---
 func play_sfx(stream: AudioStream, volume_db: float = 0.0, pitch: float = 1.0) -> void:
@@ -227,24 +222,95 @@ func _on_sfx_finished(player: AudioStreamPlayer) -> void:
 
 # --- Ambient ---
 func play_ambient(stream: AudioStream, fade_time: float = 2.0) -> void:
-    if ambient_player.stream == stream and ambient_player.playing:
+    _play_stream(ambient_player, stream, fade_time)
+
+func stop_ambient(fade_time: float = 1.0) -> void:
+    _stop_stream(ambient_player, fade_time)
+
+# --- Reentrant-safe long-form playback ---
+func _play_stream(player: AudioStreamPlayer, stream: AudioStream, fade_time: float) -> void:
+    var request_id := _next_request_id(player)
+
+    # Re-selecting the current stream only restores its volume; it does not restart it.
+    if player.playing and player.stream == stream:
+        _kill_player_tween(player)
+        if fade_time > 0.0:
+            _fade_to(player, 0.0, fade_time, request_id)
+        else:
+            player.volume_db = 0.0
         return
-    if ambient_player.playing:
-        await fade_out(ambient_player, fade_time)
-    ambient_player.stream = stream
-    ambient_player.volume_db = -80.0
-    ambient_player.play()
-    await fade_in(ambient_player, fade_time)
 
-# --- Utilities ---
-func fade_in(player: AudioStreamPlayer, duration: float) -> void:
-    var tween := create_tween()
-    tween.tween_property(player, "volume_db", 0.0, duration)
+    _kill_player_tween(player)
+    if player.playing and fade_time > 0.0:
+        _fade_to(
+            player,
+            -80.0,
+            fade_time,
+            request_id,
+            _begin_stream.bind(request_id, player, stream, fade_time)
+        )
+    else:
+        _begin_stream(request_id, player, stream, fade_time)
 
-func fade_out(player: AudioStreamPlayer, duration: float) -> void:
+func _begin_stream(request_id: int, player: AudioStreamPlayer, stream: AudioStream, fade_time: float) -> void:
+    if not _is_current_request(player, request_id):
+        return
+    player.stop()
+    player.stream = stream
+    player.volume_db = -80.0
+    player.play()
+    if fade_time > 0.0:
+        _fade_to(player, 0.0, fade_time, request_id)
+    else:
+        player.volume_db = 0.0
+
+func _stop_stream(player: AudioStreamPlayer, fade_time: float) -> void:
+    var request_id := _next_request_id(player)
+    _kill_player_tween(player)
+    if not player.playing:
+        return
+    if fade_time > 0.0:
+        _fade_to(player, -80.0, fade_time, request_id, _finish_stop.bind(player, request_id))
+    else:
+        player.stop()
+
+func _finish_stop(player: AudioStreamPlayer, request_id: int) -> void:
+    if _is_current_request(player, request_id):
+        player.stop()
+        _tweens.erase(player)
+
+func _fade_to(
+    player: AudioStreamPlayer,
+    target_db: float,
+    duration: float,
+    request_id: int,
+    on_finished: Callable = Callable()
+) -> void:
     var tween := create_tween()
-    tween.tween_property(player, "volume_db", -80.0, duration)
-    await tween.finished
+    _tweens[player] = tween
+    tween.tween_property(player, "volume_db", target_db, duration)
+    if on_finished.is_valid():
+        tween.tween_callback(on_finished)
+    else:
+        tween.tween_callback(_finish_fade.bind(player, request_id))
+
+func _finish_fade(player: AudioStreamPlayer, request_id: int) -> void:
+    if _is_current_request(player, request_id):
+        _tweens.erase(player)
+
+func _kill_player_tween(player: AudioStreamPlayer) -> void:
+    var tween := _tweens.get(player) as Tween
+    if tween and tween.is_valid():
+        tween.kill()
+    _tweens.erase(player)
+
+func _next_request_id(player: AudioStreamPlayer) -> int:
+    var next := int(_request_ids.get(player, 0)) + 1
+    _request_ids[player] = next
+    return next
+
+func _is_current_request(player: AudioStreamPlayer, request_id: int) -> bool:
+    return int(_request_ids.get(player, 0)) == request_id
 
 # --- Volume Control ---
 func set_master_volume(linear: float) -> void:
@@ -277,7 +343,8 @@ func _ready() -> void:
     max_distance = max_distance
     attenuation = attenuation  # higher = faster falloff
 
-    # Area mask (which listeners can hear this)
+    # Bitmask of reverb areas (Area2D) allowed to affect this sound.
+    # This is not a collision mask and does not select listeners.
     area_mask = 1
 
 func play_sound() -> void:
@@ -327,7 +394,8 @@ func _ready() -> void:
     # Doppler
     doppler_tracking = DOPPLER_TRACKING_PHYSICS_STEP
 
-    # Area mask
+    # Bitmask of reverb areas (Area3D) allowed to affect this sound.
+    # This is not a collision mask and does not select listeners.
     area_mask = 1
 
     autoplay = true
@@ -386,6 +454,12 @@ func set_intensity(intensity: float) -> void:
 8. **Volume settings** — expose Master, Music, SFX sliders
 9. **Process mode = ALWAYS** — for music that plays during pause
 10. **Test with headphones** — spatial audio sounds different
+
+## Related References
+
+- [Godot Nodes & Scenes](04-godot-nodes-scenes.md)
+- [Godot UI Design](09-godot-ui-design.md)
+- [Godot Performance](13-godot-performance.md)
 
 ## Verification Checklist
 - [ ] Audio buses configured (Master, Music, SFX, Ambient)

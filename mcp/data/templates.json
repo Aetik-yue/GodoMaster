@@ -19,9 +19,9 @@
       ],
       "parameters": [],
       "acceptanceItemIds": [
-        "03-gdscript-pro:checklist:567",
-        "03-gdscript-pro:checklist:569",
-        "03-gdscript-pro:checklist:571"
+        "03-gdscript-pro:checklist:545",
+        "03-gdscript-pro:checklist:547",
+        "03-gdscript-pro:checklist:549"
       ],
       "reviewStatus": "reviewed"
     },
@@ -43,9 +43,9 @@
       ],
       "parameters": [],
       "acceptanceItemIds": [
-        "04-godot-nodes-scenes:checklist:293",
-        "04-godot-nodes-scenes:checklist:294",
+        "04-godot-nodes-scenes:checklist:295",
         "04-godot-nodes-scenes:checklist:296",
+        "04-godot-nodes-scenes:checklist:297",
         "04-godot-nodes-scenes:checklist:298"
       ],
       "reviewStatus": "reviewed"
@@ -67,9 +67,9 @@
       ],
       "parameters": [],
       "acceptanceItemIds": [
-        "04-godot-nodes-scenes:checklist:295",
-        "04-godot-nodes-scenes:checklist:296",
-        "04-godot-nodes-scenes:checklist:298"
+        "04-godot-nodes-scenes:checklist:297",
+        "04-godot-nodes-scenes:checklist:298",
+        "04-godot-nodes-scenes:checklist:300"
       ],
       "reviewStatus": "reviewed"
     },
@@ -79,6 +79,7 @@
       "kind": "gdscript",
       "sourceReference": "03-gdscript-pro",
       "sourceSection": "State Machine",
+      "includeAllCodeBlocks": true,
       "minimumVersion": "4.0",
       "constraints": [
         "The source block contains both StateMachine and State; split them into separate scripts with unique global class names.",
@@ -91,10 +92,10 @@
       ],
       "parameters": [],
       "acceptanceItemIds": [
-        "03-gdscript-pro:checklist:567",
-        "03-gdscript-pro:checklist:569",
-        "03-gdscript-pro:checklist:570",
-        "03-gdscript-pro:checklist:571"
+        "03-gdscript-pro:checklist:545",
+        "03-gdscript-pro:checklist:547",
+        "03-gdscript-pro:checklist:548",
+        "03-gdscript-pro:checklist:549"
       ],
       "reviewStatus": "reviewed"
     },
@@ -102,23 +103,23 @@
       "id": "object-pool",
       "title": "Node Object Pool",
       "kind": "gdscript",
-      "sourceReference": "03-gdscript-pro",
+      "sourceReference": "13-godot-performance",
       "sourceSection": "Object Pooling",
       "minimumVersion": "4.0",
       "constraints": [
         "Assign a valid PackedScene and choose pool_size from measured peak demand rather than guessing.",
-        "Availability is based on visibility; reset gameplay state, timers, and physics when returning an object.",
-        "The pool grows when exhausted, so monitor peak allocations and ensure returned nodes belong to this pool."
+        "Availability is tracked by the available and in_use arrays; use on_pool_acquire and on_pool_release to reset visuals, collision, timers, and gameplay state.",
+        "The pool grows when exhausted, so monitor peak allocations and ensure released nodes belong to this pool."
       ],
       "dependencies": [
         "A reusable PackedScene whose root is a Node",
-        "A stable owner that calls return_object for every pooled object"
+        "A stable owner that calls release for every acquired object"
       ],
       "parameters": [],
       "acceptanceItemIds": [
-        "03-gdscript-pro:checklist:567",
-        "03-gdscript-pro:checklist:569",
-        "03-gdscript-pro:checklist:570"
+        "13-godot-performance:checklist:424",
+        "13-godot-performance:checklist:425",
+        "13-godot-performance:checklist:427"
       ],
       "reviewStatus": "reviewed"
     },
@@ -128,9 +129,12 @@
       "kind": "gdscript",
       "sourceReference": "14-godot-file-io",
       "sourceSection": "Complete Save Manager",
+      "additionalSourceSections": [
+        "Save/Load JSON Helpers"
+      ],
       "minimumVersion": "4.4",
       "constraints": [
-        "Provide the save_json and load_json helpers from the same reference in the autoload or a shared base class.",
+        "Generated code includes the canonical save_json and load_json helpers; keep them in the autoload or a shared base class.",
         "Replace project-specific GameManager, WorldManager, InventoryManager, QuestManager, and AudioManager dependencies.",
         "Keep migrations ordered and monotonic; reject unknown or newer versions before applying data.",
         "Inject a test save directory and cover missing, corrupt, failed-write, legacy, and newer-version saves."
@@ -142,12 +146,12 @@
       ],
       "parameters": [],
       "acceptanceItemIds": [
-        "14-godot-file-io:checklist:646",
-        "14-godot-file-io:checklist:647",
-        "14-godot-file-io:checklist:648",
-        "14-godot-file-io:checklist:649",
-        "14-godot-file-io:checklist:653",
-        "14-godot-file-io:checklist:654"
+        "14-godot-file-io:checklist:638",
+        "14-godot-file-io:checklist:639",
+        "14-godot-file-io:checklist:640",
+        "14-godot-file-io:checklist:641",
+        "14-godot-file-io:checklist:645",
+        "14-godot-file-io:checklist:646"
       ],
       "reviewStatus": "reviewed"
     }
