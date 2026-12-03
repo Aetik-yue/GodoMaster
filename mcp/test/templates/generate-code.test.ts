@@ -398,9 +398,10 @@ test("release metadata lookup stays inside the explicit repository/plugin roots"
 });
 
 test("packed package passes real stdio smoke from an unrelated non-ASCII cwd", { timeout: 120_000 }, async () => {
-  const directory = await mkdtemp(join(tmpdir(), "godomaster packed smoke 打包 "));
+  const packRoot = await mkdtemp(join(tmpdir(), "godomaster packed smoke "));
+  const directory = await mkdtemp(join(tmpdir(), "godomaster packed 打包 "));
   try {
-    const installedPackage = join(directory, "installed package 安装");
+    const installedPackage = join(packRoot, "installed package");
     const copiedRepository = join(directory, "repository root 仓库");
     const copiedSkill = join(copiedRepository, ".claude", "skills", "godomaster");
     await mkdir(installedPackage, { recursive: true });
@@ -410,7 +411,7 @@ test("packed package passes real stdio smoke from an unrelated non-ASCII cwd", {
     const npmCli = process.env.npm_execpath ?? join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
     const { stdout } = await execFileAsync(
       process.execPath,
-      [npmCli, "pack", "--json", "--pack-destination", directory],
+      [npmCli, "pack", "--json", "--pack-destination", packRoot],
       { cwd: mcpRoot, maxBuffer: 4 * 1024 * 1024 },
     );
     const jsonStart = stdout.indexOf("[");
@@ -418,7 +419,7 @@ test("packed package passes real stdio smoke from an unrelated non-ASCII cwd", {
     const packed = JSON.parse(stdout.slice(jsonStart)) as Array<{ filename: string }>;
     const tarball = packed[0]?.filename;
     assert.ok(tarball);
-    await execFileAsync("tar", ["-xzf", join(directory, tarball), "-C", installedPackage, "--strip-components=1"]);
+    await execFileAsync("tar", ["-xzf", join(packRoot, tarball), "-C", installedPackage, "--strip-components=1"]);
     await symlink(
       join(mcpRoot, "node_modules"),
       join(installedPackage, "node_modules"),
@@ -434,5 +435,6 @@ test("packed package passes real stdio smoke from an unrelated non-ASCII cwd", {
     assert.match(result.stdout, /Canonical skill SHA-256 tree hash: [a-f0-9]{64}/);
   } finally {
     await rm(directory, { recursive: true, force: true });
+    await rm(packRoot, { recursive: true, force: true });
   }
 });

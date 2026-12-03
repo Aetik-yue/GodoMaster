@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { realpathSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, parse, relative, sep } from "node:path";
+import { isAbsolute, parse, dirname, relative, sep } from "node:path";
 import type { ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
 
@@ -131,9 +131,28 @@ function isInsideRoot(root: string, candidate: string): boolean {
   const rel = relative(root, candidate);
   if (process.platform === "win32") {
     const folded = rel.toLowerCase();
-    return folded === "" || (!folded.startsWith(`..${sep}`) && folded !== ".." && !isAbsolute(folded));
+    if (folded === "" || (!folded.startsWith(`..${sep}`) && folded !== ".." && !isAbsolute(folded))) return true;
+  } else if (rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel))) {
+    return true;
   }
-  return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
+
+  // Windows can return mixed 8.3 and long paths for the same file. Compare
+  // directory identities while walking from the candidate to the filesystem root.
+  try {
+    const rootStats = statSync(root);
+    let current = candidate;
+    while (true) {
+      const currentStats = statSync(current);
+      if (rootStats.ino !== 0 && currentStats.ino === rootStats.ino && currentStats.dev === rootStats.dev) {
+        return true;
+      }
+      const parent = dirname(current);
+      if (parent === current) return false;
+      current = parent;
+    }
+  } catch {
+    return false;
+  }
 }
 
 function emptyProbe(status: GodotProbeStatus, message: string): GodotVersionProbe {
