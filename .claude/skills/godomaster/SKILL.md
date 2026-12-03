@@ -1,212 +1,73 @@
 ---
 name: godomaster
-description: "GodoMaster — Godot 4.x game development intelligence: GDScript, nodes/scenes, 2D/3D rendering, physics, animation, UI, audio, input, shaders, networking, performance, export, file I/O, testing, localization, AI behavior, asset pipeline, and architecture tooling. Complete workflow for indie and professional game development based on official Godot documentation."
+description: "GodoMaster — Godot 4.3–4.6 game development intelligence and workflow: GDScript, scenes, 2D/3D, physics, animation, UI, audio, input, shaders, networking, performance, export, persistence, testing, localization, AI, assets, and tooling. Use for implementing, reviewing, debugging, optimizing, or validating Godot work."
 argument-hint: "[topic] [context]"
 license: MIT
 metadata:
   author: yanha
-  version: "2.0.1"
 ---
 
 # GodoMaster
 
-Complete Godot 4.x game development skill: project setup, GDScript, scene architecture, 2D/3D, physics, animation, UI, audio, input, shaders, networking, performance, export, data persistence, localization, AI behavior, and asset pipeline.
+Use this skill for Godot implementation and review. It supplies version-aware guidance and acceptance criteria; the official Godot plugin, native CLI, or an available MCP supplies real project execution when present.
 
-## When to Use
+## Start Here
 
-This Skill should be used when the task involves **Godot game development** — writing GDScript, designing scenes, implementing gameplay systems, debugging, or optimizing.
+Before changing code, establish the minimum context. Ask only for missing facts that affect the solution:
 
-### Must Use
+1. **Engine:** exact Godot version and whether the project uses GDScript or C#.
+2. **Target:** 2D or 3D, renderer, deployment platforms, and current project stage.
+3. **Task:** requested behavior, constraints, reproduction steps, and non-goals.
+4. **Validation:** available runtime/tools and the user's required level of testing.
 
-This Skill must be invoked in the following situations:
-
-- Creating or configuring a Godot project (renderer, settings, folder structure)
-- Writing, reviewing, or debugging GDScript code
-- Designing node hierarchies and scene composition
-- Implementing 2D or 3D gameplay (sprites, tilemaps, meshes, cameras)
-- Setting up physics (collisions, rigid bodies, raycasting)
-- Creating animations (AnimationPlayer, Tween, AnimationTree)
-- Building UI (menus, HUD, dialogs, themes)
-- Adding audio (music, SFX, spatial audio, audio buses)
-- Handling input (keyboard, mouse, gamepad, touch, remapping)
-- Writing shaders (2D effects, 3D materials, post-processing)
-- Implementing multiplayer/networking
-- Exporting to platforms (Windows, Mac, Linux, Web, Mobile)
-- Optimizing performance (profiling, draw calls, memory)
-- Implementing save/load and file I/O
-- Implementing localization or multi-language support (tr(), TranslationServer)
-- Building AI behavior systems (state machines, behavior trees, utility AI)
-- Working with the asset import pipeline (ResourceImporter, EditorImportPlugin, addons)
-- Creating GDExtension modules (C++ integration, godot-cpp)
+Read [00-workflow-and-versioning.md](references/00-workflow-and-versioning.md) first for version gates, execution boundaries, and the definition of done. Then load the primary reference and at most two companion references; do not load the whole library by default.
 
 ## Sub-skill Routing
 
-| Task | Reference | Details |
-|------|-----------|---------|
-| New project, renderer, .gitignore | `references/01-godot-project-setup.md` | Project creation, folder structure, autoloads |
-| Editor navigation, debug tools | `references/02-godot-editor-mastery.md` | Shortcuts, panels, profiler, remote tree |
-| GDScript code, patterns, types | `references/03-gdscript-pro.md` | Type system, signals, movement, state machine |
-| Scene tree, node types, composition | `references/04-godot-nodes-scenes.md` | Node reference, lifecycle, component pattern |
-| Sprites, tilemaps, 2D lighting | `references/05-godot-2d-fundamentals.md` | AnimatedSprite, TileMapLayer, parallax, camera |
-| 3D models, materials, environment | `references/06-godot-3d-fundamentals.md` | Import, PBR, lighting, sky, fog, navigation |
-| Collision, physics bodies, raycast | `references/07-godot-physics.md` | CharacterBody, RigidBody, Area, joints |
-| Animation, tweens, state machines | `references/08-godot-animation.md` | AnimationPlayer, Tween, AnimationTree |
-| Menus, HUD, themes, layouts | `references/09-godot-ui-design.md` | Control nodes, anchors, dialog system |
-| Music, SFX, audio buses | `references/10-godot-audio.md` | AudioStreamPlayer, effects, spatial audio |
-| Input mapping, gamepad, touch | `references/11-godot-input-system.md` | Input actions, remapping, virtual joystick |
-| Export, CI/CD, store publishing | `references/12-godot-export-deploy.md` | Platform presets, optimization, distribution |
-| Profiling, FPS, draw calls | `references/13-godot-performance.md` | Monitors, batching, pooling, culling |
-| Save/load, JSON, config files | `references/14-godot-file-io.md` | SaveManager, ConfigFile, encryption |
-| Shaders, visual effects | `references/15-godot-shaders.md` | CanvasItem, Spatial, fog, post-processing |
-| Multiplayer, RPC, sync | `references/16-godot-networking.md` | ENet, WebSocket, WebRTC, lobby, matchmaking |
-| Unit tests, integration tests, CI | `references/17-godot-testing.md` | GdUnit4, mocking, scene tests, headless CLI |
-| Custom Resources, @tool, plugins, GDExtension | `references/18-godot-architecture-tooling.md` | Resource-based architecture, @tool, GDExtension, EditorPlugin |
-| Localization, tr(), TranslationServer | `references/19-godot-localization.md` | .po/.csv import, plural rules, pseudolocalization, RTL |
-| AI, behavior trees, utility AI | `references/20-godot-ai-behavior.md` | State machines, BT pattern, navigation AI, LimboAI |
-| Asset pipeline, import plugins, addons | `references/21-godot-asset-pipeline.md` | ResourceImporter, EditorImportPlugin, AssetLib distribution |
+| Task | Primary reference | Typical companions |
+|------|-------------------|--------------------|
+| Workflow, versions, acceptance | `references/00-workflow-and-versioning.md` | 17 |
+| New project, renderer, .gitignore | `references/01-godot-project-setup.md` | 00, 11, 12 |
+| Editor navigation, debug tools | `references/02-godot-editor-mastery.md` | 13, 17 |
+| GDScript code, patterns, types | `references/03-gdscript-pro.md` | 04, 17 |
+| Scene tree, nodes, composition | `references/04-godot-nodes-scenes.md` | 03, 08 |
+| Sprites, tilemaps, 2D lighting | `references/05-godot-2d-fundamentals.md` | 07, 08, 13 |
+| 3D models, materials, environment | `references/06-godot-3d-fundamentals.md` | 07, 15, 20 |
+| Collision, physics bodies, raycast | `references/07-godot-physics.md` | 03, 13 |
+| Animation, tweens, state machines | `references/08-godot-animation.md` | 04, 20 |
+| Menus, HUD, themes, layouts | `references/09-godot-ui-design.md` | 11, 19 |
+| Music, SFX, audio buses | `references/10-godot-audio.md` | 01, 09 |
+| Input mapping, gamepad, touch | `references/11-godot-input-system.md` | 01, 09 |
+| Export, CI/CD, publishing | `references/12-godot-export-deploy.md` | 01, 13, 17 |
+| Profiling, FPS, draw calls | `references/13-godot-performance.md` | 02, 17 |
+| Save/load, JSON, config files | `references/14-godot-file-io.md` | 17, 18, 19 |
+| Shaders, visual effects | `references/15-godot-shaders.md` | 06, 12, 13 |
+| Multiplayer, RPC, synchronization | `references/16-godot-networking.md` | 07, 13, 17 |
+| Unit, scene, integration tests | `references/17-godot-testing.md` | 00, 12 |
+| Resources, @tool, plugins, GDExtension | `references/18-godot-architecture-tooling.md` | 03, 14, 21 |
+| Localization, TranslationServer | `references/19-godot-localization.md` | 09, 14 |
+| AI, behavior trees, utility AI | `references/20-godot-ai-behavior.md` | 04, 08, 13 |
+| Asset pipeline, import plugins | `references/21-godot-asset-pipeline.md` | 01, 18 |
 
-## Quick Reference
+## Default Workflow
 
-### GDScript Essentials
+1. **Detect:** inspect `project.godot`, existing scenes/scripts, and the installed engine version before proposing APIs.
+2. **Route:** read the primary reference and only the companions needed for the task.
+3. **Implement:** make the smallest coherent change that preserves existing project conventions.
+4. **Validate:** run the reference checklist at the appropriate depth—parser check, headless test, scene run, visual inspection, or export smoke test.
+5. **Report:** state what changed, what actually ran, the evidence, known limitations, and rollback notes.
 
-```gdscript
-# File structure
-extends CharacterBody2D
-class_name Player
+Use version-sensitive APIs only when the detected engine supports them. When no execution tool is available, provide commands and expected results but explicitly say the code was not run.
 
-const SPEED := 300.0
-signal health_changed(new_health: int)
+## Definition of Done
 
-@export var max_health := 100
-@export_range(0, 100) var start_health := 100
-@export_storage var internal_state: int = 0  # 4.4+ serialized but hidden
+A task is complete only when the response includes:
 
-@onready var sprite := $Sprite2D
-@onready var animation := $AnimationPlayer
+- **Context:** engine version, renderer/platform assumptions, and scope.
+- **Change summary:** files or systems changed and why.
+- **Validation:** commands/tests actually executed and their results.
+- **Evidence:** logs, screenshots, test output, or an explicit “not run” statement.
+- **Limitations:** unverified behavior, compatibility risks, and follow-up work.
+- **Rollback:** how to revert or disable the change when it affects persistent data or project configuration.
 
-var health: int
-var velocity := Vector2.ZERO
-
-func _ready() -> void:
-    health = start_health
-
-func _physics_process(delta: float) -> void:
-    if not is_on_floor():
-        velocity.y += gravity * delta
-    if Input.is_action_just_pressed("jump") and is_on_floor():
-        velocity.y = jump_velocity
-    var direction := Input.get_axis("move_left", "move_right")
-    velocity.x = direction * speed
-    move_and_slide()
-```
-
-### Localization Quick Pattern
-
-```gdscript
-# Localization
-func _ready() -> void:
-    label.text = tr("KEY_GREETING")
-    count_label.text = tr_n("1 enemy", "%d enemies", count) % count
-    TranslationServer.set_locale("zh_CN")
-```
-
-### AI Quick Pattern
-
-```gdscript
-# Behavior tree tick pattern
-func _physics_process(delta: float) -> void:
-    behavior_tree.tick(self, blackboard)
-
-# NavigationAgent avoidance (4.4+)
-nav_agent.avoidance_enabled = true
-nav_agent.set_velocity(desired_velocity)
-```
-
-### Scene Composition Patterns
-
-```
-Player (CharacterBody2D)
-├── CollisionShape2D
-├── Sprite2D / AnimatedSprite2D
-├── AnimationPlayer
-├── Camera2D
-├── Hitbox (Area2D) → CollisionShape2D
-├── Hurtbox (Area2D) → CollisionShape2D
-└── AudioStreamPlayer2D
-
-Enemy (CharacterBody2D)
-├── CollisionShape2D
-├── Sprite2D
-├── AnimationPlayer
-├── NavigationAgent2D
-├── DetectionArea (Area2D) → CollisionShape2D
-└── StateMachine → IdleState, ChaseState, AttackState
-
-HUD (CanvasLayer)
-├── MarginContainer
-│   ├── TopBar (HBoxContainer) → ScoreLabel, TimerLabel
-│   ├── HealthBar (TextureProgressBar)
-│   └── BottomBar (HBoxContainer) → HotbarSlots
-```
-
-### Node Lifecycle Order
-
-```
-_init()           → Object created (before tree)
-_enter_tree()     → Enters scene tree
-_ready()          → All children ready (bottom-up)
-_process()        → Every frame
-_physics_process()→ Every physics tick
-_exit_tree()      → Leaves scene tree
-```
-
-### Collision Layers
-
-```
-Layer 1: Player    Mask: 2,3,4
-Layer 2: Walls     Mask: (none)
-Layer 3: Enemies   Mask: 1,2
-Layer 4: Pickups   Mask: 1
-Layer 5: Proj(PLY) Mask: 2,3
-Layer 6: Proj(ENM) Mask: 1,2
-```
-
-### Common Autoloads
-
-```
-GameManager  → res://scripts/core/game_manager.gd
-AudioManager → res://scripts/core/audio_manager.gd
-SaveManager  → res://scripts/core/save_manager.gd
-SignalBus    → res://scripts/core/signal_bus.gd
-```
-
-### Project Folder Structure
-
-```
-project/
-├── scenes/  (world/, ui/, actors/, effects/)
-├── scripts/ (core/, systems/, components/, ui/)
-├── resources/ (data/, themes/, materials/)
-├── art/ (sprites/, tiles/, audio/, vfx/)
-└── addons/
-```
-
-### Renderer Selection
-
-| Renderer | Best For |
-|----------|----------|
-| **Forward+** | Desktop, high-end visuals |
-| **Mobile** | Mid-range, balanced |
-| **Compatibility** | Low-end, web, old hardware |
-
-### Input Actions (configure early)
-
-```
-move_up/down/left/right → WASD + Left Stick
-jump → Space / Gamepad A
-attack → Left Click / Gamepad X
-interact → E / Gamepad Y
-pause → Escape / Start
-```
-
-<!-- OB-S:GhKw4QotgOrXWMnOtCfdPg -->
+For authoritative API details, use the documentation matching the installed version: https://docs.godotengine.org/ .

@@ -1,13 +1,14 @@
 # GodoMaster
 
 <p align="center">
-  <img src="https://github.com/Aetik-yue/GodoMaster/raw/main/icon.png" width="128" height="128" alt="GodoMaster"><br>
+  <img src="icon.png" width="128" height="128" alt="GodoMaster"><br>
   <img src="https://img.shields.io/github/stars/aetik-yue/GodoMaster?style=flat-square&label=stars" alt="Stars">
+  <img src="https://github.com/Aetik-yue/GodoMaster/actions/workflows/ci.yml/badge.svg" alt="CI">
 </p>
 
 [**English**](README.en.md) | **简体中文**
 
-基于 Godot 官方文档打造的 Claude Code 游戏开发技能包，覆盖 Godot 4.x 完整开发工作流。
+基于 Godot 官方文档打造的 Claude Code 游戏开发技能包，覆盖 Godot 4.3–4.6 完整开发工作流。
 
 ## 包含内容
 
@@ -37,58 +38,79 @@
 
 ## 安装方式
 
-### NPM（推荐）
+仓库内唯一技能源是 `.claude/skills/godomaster/`。插件市场、Shell 安装器和手动安装都消费这一份源，不再维护第二份发布副本。
 
-```bash
-# 全局安装，自动复制到 ~/.claude/skills/godomaster/
-npm install -g godomaster-skill
+### Claude 插件市场（推荐）
 
-# 或者直接运行，不安装
-npx godomaster-skill
+在 Claude Code 中依次执行：
+
+```text
+/plugin marketplace add Aetik-yue/GodoMaster
+/plugin install godomaster@godomaster-skill
 ```
 
-可选项：
-- `npx godomaster-skill --force` — 覆盖已有安装
-- `npx godomaster-skill --dry-run` — 预览不安装
+第一条命令注册本仓库的市场，第二条命令安装 `godomaster` 插件。
 
-### Shell 一键安装（curl）
+### Shell 安装（固定 tag 或 commit）
+
+固定到当前发布 tag：
 
 ```bash
-# 从仓库直接安装
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
+  | bash -s -- --ref v2.1.0
+```
 
-# 强制重新安装
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/main/install.sh | bash -s -- --force
+固定到完整 commit SHA：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
+  | bash -s -- --ref <full-commit-sha>
+```
+
+安装器参数：
+
+- `--check`：检查当前安装并输出版本与路径，不修改文件。
+- `--force`：强制替换已有安装。
+- `--ref <tag-or-commit>`：从指定 tag 或完整 commit SHA 获取技能源，用于可复现安装。
+
+从本地仓库直接运行时，技能文件必须已提交；若有未提交修改，请先提交/暂存，或使用 `--ref` 安装某个已提交版本。
+
+示例：
+
+```bash
+# 只检查固定 tag 的安装状态
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
+  | bash -s -- --ref v2.1.0 --check
+
+# 强制重新安装固定 tag
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
+  | bash -s -- --ref v2.1.0 --force
 ```
 
 ### 手动复制
 
-将技能包复制到 `~/.claude/skills/godomaster/`：
+在仓库根目录执行：
 
+```bash
+mkdir -p "$HOME/.claude/skills"
+cp -R .claude/skills/godomaster "$HOME/.claude/skills/"
 ```
+
+目标结构应包含 22 个参考文档（`00`–`21`）：
+
+```text
 ~/.claude/skills/
 └── godomaster/
-    ├── SKILL.md              ← 主入口（路由 + 快速参考）
-    └── references/           ← 21 个详细参考文档
+    ├── SKILL.md              # 主入口（路由 + 快速参考）
+    └── references/           # 22 个详细参考文档
+        ├── 00-workflow-and-versioning.md
         ├── 01-godot-project-setup.md
         ├── 02-godot-editor-mastery.md
         ├── ...
-        └── 18-godot-architecture-tooling.md
+        ├── 18-godot-architecture-tooling.md
         ├── 19-godot-localization.md           # 本地化
         ├── 20-godot-ai-behavior.md            # AI 行为系统
         └── 21-godot-asset-pipeline.md         # 资产管线
-```
-
-### Claude 插件市场
-
-通过插件系统安装：
-
-```json
-// .claude-plugin/plugin.json
-{
-  "name": "godomaster",
-  "skills": ["./.claude/skills/godomaster"]
-}
 ```
 
 ## 使用方式
@@ -116,10 +138,11 @@ curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/main/install.s
 当需要查阅详细技术参考时，读取以下 GodoMaster 技能包文件：
 
 - **主入口**：`~/.claude/skills/godomaster/SKILL.md`（路由索引 + 快速参考）
-- **参考文档目录**：`~/.claude/skills/godomaster/references/`，共 21 个模块
+- **参考文档目录**：`~/.claude/skills/godomaster/references/`，共 22 个模块（00–21）
 
 | 文件 | 内容 |
 |------|------|
+| `00-workflow-and-versioning.md` | 版本门禁、执行边界、验收流程 |
 | `01-godot-project-setup.md` | 项目配置、渲染器、目录结构、自动加载 |
 | `02-godot-editor-mastery.md` | 编辑器快捷键、面板、调试工具 |
 | `03-gdscript-pro.md` | GDScript 类型系统、信号、状态机、对象池 |
@@ -145,50 +168,112 @@ curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/main/install.s
 
 配置完成后，Agent 在回答 Godot 问题时会自动查阅这些参考文档，与 Skill 共用同一套知识库。
 
+## MCP 集成（可选，只读 stdio MVP）
+
+仓库提供独立的 `mcp/` 子包，通过 stdio 向 MCP 客户端暴露 GodoMaster 知识库。该 MVP 只读：不启动 Godot、不执行项目代码、不运行测试、不导入资源，也不写入任何项目文件。插件市场安装不会自动安装、配置或启用此 MCP；需要用户手动配置客户端。
+
+### 构建与配置
+
+要求 Node.js 22 或更高版本。从仓库根目录执行：
+
+```bash
+cd mcp
+npm ci
+npm run build
+```
+
+以 [.mcp.json.example](.mcp.json.example) 为模板，将 `mcpServers.godomaster` 合并到所用客户端的 MCP 配置中，并把示例路径替换为本机绝对路径：
+
+- `command` 使用 `node`；
+- `args[0]` 指向绝对路径 `.../GodoMaster/mcp/dist/index.js`；
+- `env.GODOMASTER_SKILL_ROOT` 指向 canonical skill 目录 `.../GodoMaster/.claude/skills/godomaster`。
+
+仓库不提供实际的 `.mcp.json`，也不会自动启用 MCP。完整配置、安全边界与排障说明见 [mcp/README.md](mcp/README.md)。
+
+### MCP 工具
+
+| 工具 | 作用 |
+|------|------|
+| `godomaster_catalog` | 列出参考、路由、能力、模板与索引统计 |
+| `godomaster_search_knowledge` | 在 canonical 参考中做确定性关键词搜索 |
+| `godomaster_get_reference` | 读取参考概览、章节、清单或全文 |
+| `godomaster_get_version_info` | 查询版本、Godot 版本门禁与验证证据 |
+| `godomaster_inspect_project_static` | 对 Godot 项目执行只读静态检查 |
+| `godomaster_plan_acceptance` | 基于 canonical 清单生成验收计划 |
+| `godomaster_generate_code` | 返回带来源与约束的代码模板，不写文件 |
+
+MCP 还提供 catalog、version、version-gates、reference、checklist resources，以及 intake、implement-with-evidence、review-change、acceptance-report prompts。静态检查是启发式预检，不能替代 Godot 解析、导入、运行、测试或导出验证。
+
+## 测试
+
+在仓库根目录运行：
+
+```bash
+# Skill 路由、版本、链接与 Logo 校验
+node scripts/validate-skill.mjs
+
+# Shell 安装器回归测试
+bash tests/install.test.sh
+
+# MCP 类型检查、构建与 31 项测试
+cd mcp
+npm ci
+npm run check
+npm pack --dry-run
+```
+
+GitHub Actions 在 Ubuntu、macOS 和 Windows 上运行 Skill 校验、安装器回归、ShellCheck、MCP 测试与打包检查。
+
 ## 项目结构
 
-```
+```text
 GodoMaster/
-├── skill.json                    # 技能元数据
+├── skill.json                    # 技能元数据与版本源
 ├── README.md                     # 中文文档（主页）
 ├── README.en.md                  # 英文文档
+├── README.en-US.md               # 英文文档兼容入口
 ├── CLAUDE.md                     # 项目指引
+├── CHANGELOG.md                  # 版本变更记录
+├── LICENSE                       # MIT 许可证
 ├── install.sh                    # Shell 安装脚本
+├── .mcp.json.example             # MCP stdio 配置模板（不会自动启用）
 ├── .gitignore
 ├── .claude-plugin/
 │   ├── plugin.json               # 插件配置
 │   └── marketplace.json          # 市场上架配置
-├── .claude/skills/godomaster/
-│   ├── SKILL.md                  # 主技能（路由 + 快速参考）
-│   └── references/               # 21 个详细参考文档
-│       ├── 01-godot-project-setup.md     # 项目配置
-│       ├── 02-godot-editor-mastery.md    # 编辑器精通
-│       ├── 03-gdscript-pro.md            # GDScript 进阶
-│       ├── 04-godot-nodes-scenes.md      # 节点与场景
-│       ├── 05-godot-2d-fundamentals.md   # 2D 基础
-│       ├── 06-godot-3d-fundamentals.md   # 3D 基础
-│       ├── 07-godot-physics.md           # 物理系统
-│       ├── 08-godot-animation.md         # 动画系统
-│       ├── 09-godot-ui-design.md         # UI 设计
-│       ├── 10-godot-audio.md             # 音频系统
-│       ├── 11-godot-input-system.md      # 输入系统
-│       ├── 12-godot-export-deploy.md     # 导出发布
-│       ├── 13-godot-performance.md       # 性能优化
-│       ├── 14-godot-file-io.md           # 文件读写
-│       ├── 15-godot-shaders.md           # 着色器
-│       ├── 16-godot-networking.md        # 网络联机
-│       ├── 17-godot-testing.md           # 单元测试与 CI
-│       └── 18-godot-architecture-tooling.md # 架构与编辑器工具
-│       ├── 19-godot-localization.md          # 本地化
-│       ├── 20-godot-ai-behavior.md           # AI 行为系统
-│       └── 21-godot-asset-pipeline.md        # 资产管线
-├── cli/
-│   ├── package.json              # NPM 包配置
-│   ├── bin/install.js            # 安装脚本
-│   └── assets/                   # 技能文件
-└── src/godomaster/               # 源码目录（未来扩展）
-    ├── data/                     # 数据文件
-    └── templates/                # 模板文件
+├── mcp/                          # 独立只读 stdio MCP 子包
+│   ├── package.json              # 版本与 skill.json 一致
+│   ├── package-lock.json
+│   ├── README.md
+│   ├── LICENSE
+│   ├── data/                     # 搜索别名与精选模板元数据
+│   ├── src/                      # MCP server、索引、工具与安全层
+│   └── test/                     # 单元、集成与 stdio 冒烟测试
+└── .claude/skills/godomaster/     # 唯一技能源
+    ├── SKILL.md                  # 主技能（路由 + 快速参考）
+    └── references/               # 22 个详细参考文档（00–21）
+        ├── 00-workflow-and-versioning.md      # 工作流与版本门禁
+        ├── 01-godot-project-setup.md          # 项目配置
+        ├── 02-godot-editor-mastery.md         # 编辑器精通
+        ├── 03-gdscript-pro.md                 # GDScript 进阶
+        ├── 04-godot-nodes-scenes.md           # 节点与场景
+        ├── 05-godot-2d-fundamentals.md        # 2D 基础
+        ├── 06-godot-3d-fundamentals.md        # 3D 基础
+        ├── 07-godot-physics.md                # 物理系统
+        ├── 08-godot-animation.md              # 动画系统
+        ├── 09-godot-ui-design.md              # UI 设计
+        ├── 10-godot-audio.md                  # 音频系统
+        ├── 11-godot-input-system.md           # 输入系统
+        ├── 12-godot-export-deploy.md          # 导出发布
+        ├── 13-godot-performance.md            # 性能优化
+        ├── 14-godot-file-io.md                # 文件读写
+        ├── 15-godot-shaders.md                # 着色器
+        ├── 16-godot-networking.md             # 网络联机
+        ├── 17-godot-testing.md                # 单元测试与 CI
+        ├── 18-godot-architecture-tooling.md   # 架构与编辑器工具
+        ├── 19-godot-localization.md           # 本地化
+        ├── 20-godot-ai-behavior.md            # AI 行为系统
+        └── 21-godot-asset-pipeline.md         # 资产管线
 ```
 
 ## 快速参考
@@ -213,13 +298,13 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
     var direction := Input.get_axis("move_left", "move_right")
-    velocity.x = direction * speed
+    velocity.x = direction * SPEED
     move_and_slide()
 ```
 
 ### 常用节点组合
 
-```
+```text
 Player (CharacterBody2D)
 ├── CollisionShape2D
 ├── Sprite2D / AnimatedSprite2D
@@ -244,7 +329,7 @@ HUD (CanvasLayer)
 
 ### 碰撞层规划
 
-```
+```text
 Layer 1: 玩家      Mask: 2,3,4
 Layer 2: 墙壁      Mask: (无)
 Layer 3: 敌人      Mask: 1,2
@@ -253,4 +338,4 @@ Layer 4: 拾取物    Mask: 1
 
 ## 许可证
 
-MIT
+MIT，详见 [LICENSE](LICENSE)。

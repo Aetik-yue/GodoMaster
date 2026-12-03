@@ -250,6 +250,7 @@ void fragment() {
 shader_type spatial;
 
 uniform sampler2D noise_texture;
+uniform sampler2D albedo_texture;
 uniform float dissolve_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 edge_color : source_color = vec4(1.0, 0.3, 0.0, 1.0);
 uniform float edge_width : hint_range(0.0, 0.2) = 0.05;
@@ -373,23 +374,35 @@ func dissolve_animation(duration: float = 1.0) -> void:
 Godot's shader preprocessor allows code organization and conditional compilation.
 
 ```gdshader
+shader_type canvas_item;
+
 // #define — constants and conditional flags
 #define USE_FOG
 #define MAX_LIGHTS 4
 
-// #include — include shared code snippets (4.3+)
-#include "res://shaders/shared/lighting_utils.gdshaderinc"
+uniform vec4 fog_color : source_color = vec4(0.5, 0.6, 0.8, 1.0);
+uniform float fog_factor : hint_range(0.0, 1.0) = 0.0;
 
-// #if / #ifdef / #ifndef / #else / #endif — conditional compilation
-#ifdef USE_FOG
-    // Fog calculation code
-    COLOR.rgb = mix(COLOR.rgb, fog_color, fog_factor);
-#endif
+// Assignments to shader outputs must be inside a shader function.
+void fragment() {
+    // #if / #ifdef / #ifndef / #else / #endif — conditional compilation
+    #ifdef USE_FOG
+        COLOR.rgb = mix(COLOR.rgb, fog_color.rgb, fog_factor);
+    #endif
+}
 
-// #pragma — compiler directives
-#pragma disable_preprocessor  // Turn off preprocessor for this file
+// #include — include shared code snippets (4.3+).
+// Global includes should follow shader_type; includes may also appear inside functions.
+// #include "res://shaders/shared/lighting_utils.gdshaderinc"
 
-// Include guards for shared snippets
+// #pragma disable_preprocessor is an alternative for shaders that do not need
+// preprocessing. Do not place preprocessor directives after it in the same file.
+// #pragma disable_preprocessor
+```
+
+Include guards belong in shared `.gdshaderinc` files:
+
+```gdshader
 #ifndef LIGHTING_UTILS_GDSHADERINC
 #define LIGHTING_UTILS_GDSHADERINC
 // ... shared lighting functions
@@ -421,9 +434,18 @@ uniform bool is_mobile = false;
 // 3. Test on Compatibility renderer if targeting mobile/web
 ```
 
+## Related References
+
+- [Workflow & Versioning](00-workflow-and-versioning.md)
+- [Godot 2D Fundamentals](05-godot-2d-fundamentals.md)
+- [Godot 3D Fundamentals](06-godot-3d-fundamentals.md)
+- [Godot Performance](13-godot-performance.md)
+
 ## Verification Checklist
 - [ ] Shader type correct (canvas_item for 2D, spatial for 3D)
 - [ ] Uniforms exposed with proper hints
+- [ ] Every sampled texture is declared as a uniform or uses a valid built-in
+- [ ] Shader output assignments are inside shader functions
 - [ ] Tested on target platform performance
 - [ ] Shader parameters settable from GDScript
 - [ ] Visual effects match design intent

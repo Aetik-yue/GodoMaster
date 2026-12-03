@@ -132,7 +132,7 @@ SettingsPanel (PanelContainer)
 ### Anchor Presets
 ```
 Full Rect: (0,0) to (1,1) — fills parent
-Center: (0.5,0.5) to (0.5,5) — centered
+Center: (0.5,0.5) to (0.5,0.5) — centered
 Top-Left: (0,0) to (0,0)
 Top-Right: (1,0) to (1,0)
 Bottom-Left: (0,1) to (0,1)
@@ -354,8 +354,9 @@ func show_menu(menu: Control) -> void:
     menu.scale = Vector2(0.8, 0.8)
     var tween := create_tween().set_parallel(true)
     tween.tween_property(menu, "modulate:a", 1.0, 0.3)
-    tween.tween_property(menu, "scale", Vector2.ONE, 0.3)\
-        .set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+    tween.tween_property(
+        menu, "scale", Vector2.ONE, 0.3
+    ).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
 
 func hide_menu(menu: Control) -> void:
     var tween := create_tween().set_parallel(true)
@@ -394,6 +395,14 @@ func _on_unhover() -> void:
 8. **Input focus management** — set focus neighbors for gamepad navigation
 9. **Animate transitions** — fade, slide, scale for polish
 10. **Test with different resolutions** — use stretch mode canvas_items
+
+## Related References
+
+- [Workflow & Versioning](00-workflow-and-versioning.md)
+- [Godot Nodes & Scenes](04-godot-nodes-scenes.md)
+- [Godot Animation](08-godot-animation.md)
+- [Godot Input System](11-godot-input-system.md)
+- [Godot Localization](19-godot-localization.md)
 
 ## Verification Checklist
 - [ ] CanvasLayer used for HUD

@@ -151,36 +151,48 @@ Behavior trees (BT) are a popular alternative to state machines for complex AI. 
 | **Leaf** | Execute an action or check a condition | SUCCESS / FAILURE |
 | **Parallel** | Run all children simultaneously | Policy-dependent |
 
-### Behavior Tree Implementation
+### Custom BT Contract (Pseudocode)
 
+> **Scope:** The following behavior-tree code is educational pseudocode for a small custom implementation. It is **not** a Godot built-in API and it is **not** LimboAI's API. The `Custom*` names avoid collisions with LimboAI classes. `CustomBTCondition` and `CustomBTAction` in the example are placeholders for project-defined leaf nodes.
+
+| Contract | Responsibility |
+|----------|----------------|
+| `tick(actor, blackboard) -> Status` | Evaluate or advance one node; return `SUCCESS`, `FAILURE`, or `RUNNING` |
+| `CustomBTComposite.children` | Own an ordered list of child nodes |
+| `CustomBTNode` subclasses | Keep any required per-run state and resume correctly after `RUNNING` |
+| `CustomBTBlackboard` | Store per-actor data; do not share mutable run state between actors |
+| `CustomBTCondition` / `CustomBTAction` | Project-defined leaves that evaluate a condition or execute an action |
+
+### Behavior Tree Implementation (Custom Pseudocode)
 ```gdscript
 # res://scripts/ai/bt/bt_node.gd
-class_name BTNode
+# PSEUDOCODE: minimal custom BT API; not a Godot or LimboAI class.
+class_name CustomBTNode
 extends RefCounted
 
 enum Status { SUCCESS, FAILURE, RUNNING }
 
-func tick(_actor: Node, _blackboard: Blackboard) -> Status:
+func tick(_actor: Node, _blackboard: CustomBTBlackboard) -> Status:
     return Status.FAILURE
 ```
 
 ```gdscript
 # res://scripts/ai/bt/bt_composite.gd
-class_name BTComposite
-extends BTNode
+class_name CustomBTComposite
+extends CustomBTNode
 
-var children: Array[BTNode] = []
+var children: Array[CustomBTNode] = []
 
-func add_child(child: BTNode) -> void:
+func add_child(child: CustomBTNode) -> void:
     children.append(child)
 ```
 
 ```gdscript
 # res://scripts/ai/bt/bt_sequence.gd
-class_name BTSequence
-extends BTComposite
+class_name CustomBTSequence
+extends CustomBTComposite
 
-func tick(actor: Node, blackboard: Blackboard) -> Status:
+func tick(actor: Node, blackboard: CustomBTBlackboard) -> Status:
     for child in children:
         var result := child.tick(actor, blackboard)
         if result != Status.SUCCESS:
@@ -190,10 +202,10 @@ func tick(actor: Node, blackboard: Blackboard) -> Status:
 
 ```gdscript
 # res://scripts/ai/bt/bt_selector.gd
-class_name BTSelector
-extends BTComposite
+class_name CustomBTSelector
+extends CustomBTComposite
 
-func tick(actor: Node, blackboard) -> Status:
+func tick(actor: Node, blackboard: CustomBTBlackboard) -> Status:
     for child in children:
         var result := child.tick(actor, blackboard)
         if result != Status.FAILURE:
@@ -201,13 +213,13 @@ func tick(actor: Node, blackboard) -> Status:
     return Status.FAILURE
 ```
 
-### Blackboard (Data Sharing)
+### Custom BT Blackboard (Data Sharing)
 
 A blackboard is a shared data store that all behavior tree nodes can read and write.
 
 ```gdscript
 # res://scripts/ai/bt/blackboard.gd
-class_name Blackboard
+class_name CustomBTBlackboard
 extends RefCounted
 
 var _data: Dictionary = {}
@@ -229,12 +241,12 @@ func clear() -> void:
 
 ```gdscript
 # Inverter — flip SUCCESS ↔ FAILURE
-class_name BTInverter
-extends BTNode
+class_name CustomBTInverter
+extends CustomBTNode
 
-var child: BTNode
+var child: CustomBTNode
 
-func tick(actor: Node, blackboard: Blackboard) -> Status:
+func tick(actor: Node, blackboard: CustomBTBlackboard) -> Status:
     var result := child.tick(actor, blackboard)
     if result == Status.SUCCESS:
         return Status.FAILURE
@@ -243,14 +255,14 @@ func tick(actor: Node, blackboard: Blackboard) -> Status:
     return Status.RUNNING
 
 # Repeater — repeat child N times or until it fails
-class_name BTRepeater
-extends BTNode
+class_name CustomBTRepeater
+extends CustomBTNode
 
-var child: BTNode
+var child: CustomBTNode
 var max_repeats: int = -1  # -1 = infinite
 var _count: int = 0
 
-func tick(actor: Node, blackboard: Blackboard) -> Status:
+func tick(actor: Node, blackboard: CustomBTBlackboard) -> Status:
     var result := child.tick(actor, blackboard)
     if result == Status.FAILURE:
         return Status.FAILURE
@@ -264,23 +276,23 @@ func tick(actor: Node, blackboard: Blackboard) -> Status:
 ### Example: Enemy Patrol/Chase/Attack Tree
 
 ```gdscript
-# Build the tree:
-var root := BTSelector.new()
+# Build the tree (pseudocode — CustomBTCondition/CustomBTAction are project-defined leaves):
+var root := CustomBTSelector.new()
 
 # Sub-tree 1: Combat (if player in range)
-var combat := BTSequence.new()
-combat.add_child(BTCondition.new(&"player_in_attack_range"))
-combat.add_child(BTAction.new(&"attack_player"))
+var combat := CustomBTSequence.new()
+combat.add_child(CustomBTCondition.new(&"player_in_attack_range"))
+combat.add_child(CustomBTAction.new(&"attack_player"))
 
 # Sub-tree 2: Chase (if player detected)
-var chase := BTSequence.new()
-chase.add_child(BTCondition.new(&"player_detected"))
-chase.add_child(BTAction.new(&"move_toward_player"))
+var chase := CustomBTSequence.new()
+chase.add_child(CustomBTCondition.new(&"player_detected"))
+chase.add_child(CustomBTAction.new(&"move_toward_player"))
 
 # Sub-tree 3: Patrol (fallback)
-var patrol := BTSequence.new()
-patrol.add_child(BTAction.new(&"move_to_patrol_point"))
-patrol.add_child(BTAction.new(&"wait_at_point"))
+var patrol := CustomBTSequence.new()
+patrol.add_child(CustomBTAction.new(&"move_to_patrol_point"))
+patrol.add_child(CustomBTAction.new(&"wait_at_point"))
 
 root.add_child(combat)
 root.add_child(chase)
@@ -546,14 +558,20 @@ Goal-Oriented Action Planning (GOAP) is a planning-based AI approach. The AI def
 
 ### Integration
 
+> **Keep the APIs separate:** LimboAI uses resources and nodes such as `BehaviorTree`, `BTPlayer`, and its own blackboard methods (`get_var()` / `set_var()`). Do not pass the custom `CustomBTBlackboard` above to LimboAI or expect LimboAI tasks to use `CustomBTNode.tick()`.
+
 ```gdscript
 # After installing LimboAI via AssetLib:
-# 1. Create a BTPlan resource in the editor
+# 1. Create a BehaviorTree resource in the editor
 # 2. Design your tree visually
 # 3. Attach to a BTPlayer node
 
 # Basic usage with BTPlayer:
 @onready var bt_player := $BTPlayer
+
+func _ready() -> void:
+    # Set update_mode to MANUAL in the inspector when driving update() yourself.
+    # The exact property/enum names depend on the installed LimboAI version.
 
 func _physics_process(delta: float) -> void:
     bt_player.update(delta)
@@ -613,10 +631,10 @@ func _state_color() -> Color:
 # Verbose BT debug logging (disable in production!)
 var debug_ai := false
 
-func tick(actor: Node, blackboard: Blackboard) -> Status:
+func tick(actor: Node, blackboard: CustomBTBlackboard) -> Status:
     var result := _execute(actor, blackboard)
     if debug_ai:
-        print("[%s] %s → %s" % [actor.name, _node_name(), BTNode.Status.keys()[result]])
+        print("[%s] %s → %s" % [actor.name, _node_name(), CustomBTNode.Status.keys()[result]])
     return result
 ```
 
@@ -648,10 +666,20 @@ func _draw_nav_path() -> void:
 
 ---
 
+## Related References
+
+- [Workflow & Versioning](00-workflow-and-versioning.md)
+- [Godot Physics](07-godot-physics.md)
+- [Godot Animation](08-godot-animation.md)
+- [Godot Performance](13-godot-performance.md)
+- [Godot Testing](17-godot-testing.md)
+
 ## Verification Checklist
 
 - [ ] State machine transitions are explicit and logged in debug mode
 - [ ] Behavior tree returns correct status (SUCCESS/FAILURE/RUNNING) for all nodes
+- [ ] Custom BT contract is documented and pseudocode is clearly labeled
+- [ ] Custom BT code is not confused with LimboAI's `BTPlayer` / `BehaviorTree` API
 - [ ] Blackboard data is initialized before the first tick
 - [ ] NavigationAgent avoidance enabled for multi-agent scenes
 - [ ] Navigation paths recalculated only when target changes significantly

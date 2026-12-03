@@ -1,11 +1,11 @@
 {
   "name": "godomaster",
-  "description": "GodoMaster — Godot 4.x game development intelligence: GDScript, nodes/scenes, 2D/3D, physics, animation, UI, audio, input, shaders, networking, performance, export, file I/O, localization, AI behavior, asset pipeline, and architecture tooling. Complete workflow for indie and professional game development based on official Godot documentation.",
-  "version": "2.0.1",
+  "description": "GodoMaster — Godot 4.3–4.6 game development intelligence: GDScript, nodes/scenes, 2D/3D, physics, animation, UI, audio, input, shaders, networking, performance, export, file I/O, localization, AI behavior, asset pipeline, and architecture tooling. Complete workflow for indie and professional game development based on official Godot documentation.",
+  "version": "2.1.0",
   "author": {
     "name": "yanha"
   },
   "license": "MIT",
-  "keywords": ["godot", "gamedev", "gdscript", "2d", "3d", "indie", "game-engine", "godot4"],
+  "keywords": ["godot", "gamedev", "gdscript", "2d", "3d", "indie", "game-engine", "godot4", "localization", "ai", "asset-pipeline"],
   "skills": ["./.claude/skills/godomaster"]
 }

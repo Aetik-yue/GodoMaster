@@ -4,14 +4,15 @@ This file provides guidance to Claude Code when working with code in this reposi
 
 ## Project Overview
 
-GodoMaster is a Claude Code skill providing comprehensive Godot 4.x game development intelligence. Based on official Godot documentation, it covers GDScript, scene architecture, 2D/3D rendering, physics, animation, UI, audio, input, shaders, networking, performance, export, and file I/O.
+GodoMaster is a Claude Code skill providing comprehensive Godot 4.3–4.6 game development intelligence. Based on official Godot documentation, it covers GDScript, scene architecture, 2D/3D rendering, physics, animation, UI, audio, input, shaders, networking, performance, export, file I/O, testing, localization, AI behavior, asset pipelines, and architecture tooling.
 
 ## Architecture
 
-```
-.claude/skills/godomaster/     # Skill entry point
+```text
+.claude/skills/godomaster/     # Single source of truth
 ├── SKILL.md                  # Main skill (routing + quick reference)
-└── references/               # Detailed reference documents
+└── references/               # 22 detailed reference documents (00–21)
+    ├── 00-workflow-and-versioning.md
     ├── 01-godot-project-setup.md
     ├── 02-godot-editor-mastery.md
     ├── 03-gdscript-pro.md
@@ -29,26 +30,58 @@ GodoMaster is a Claude Code skill providing comprehensive Godot 4.x game develop
     ├── 15-godot-shaders.md
     ├── 16-godot-networking.md
     ├── 17-godot-testing.md
-    └── 18-godot-architecture-tooling.md
+    ├── 18-godot-architecture-tooling.md
+    ├── 19-godot-localization.md
+    ├── 20-godot-ai-behavior.md
+    └── 21-godot-asset-pipeline.md
+
+mcp/                            # Independent read-only stdio MCP subpackage
+├── package.json                # Version must match skill.json
+├── package-lock.json
+├── src/
+├── README.md
+└── LICENSE
 ```
 
-## Sync Rules
+## Source, Routing, Version, and Channel Consistency
 
-**Source of Truth:** `.claude/skills/godomaster/`
+**Single source of truth:** `.claude/skills/godomaster/`
 
-When modifying reference files, edit directly in the `references/` directory. The SKILL.md routing table must be updated if references are added or renamed.
+Edit reference files directly under `.claude/skills/godomaster/references/`. When a reference is added, removed, or renamed, update the routing table in `SKILL.md` in the same change. Do not create a generated distribution mirror.
 
-**CLI Assets:** Run sync before publishing:
+**Version matrix:**
+
+- `skill.json` is the version source of truth.
+- `.claude-plugin/plugin.json` must match `skill.json`.
+- `.claude-plugin/marketplace.json` must match `skill.json` in both `metadata.version` and the plugin entry's `version`.
+- `mcp/package.json` must match `skill.json`; the independent MCP subpackage is versioned with the skill.
+- `SKILL.md` does not carry a version field.
+- README installation examples must pin the same release tag.
+
+**Channel consistency:**
+
+- Plugin marketplace, Shell installer, and manual copy instructions must all resolve to `.claude/skills/godomaster/`.
+- Keep exactly one copy of each reference in the canonical directory.
+- Do not add a root npm distribution chain: root package-manager publishing metadata, root command-line wrappers, and root asset-copy scripts remain forbidden.
+- An independent `mcp/` subpackage is allowed for the read-only stdio server. It must consume the canonical skill directory, must not duplicate the skill content, and must not reintroduce root-level npm publishing or CLI wrappers.
+
+Before publishing, verify routing, versions, and channels:
 
 ```bash
-npm run sync    # node scripts/sync-assets.js
-```
+# Version matrix: all four files must report 2.1.0
+jq -r '.version' skill.json
+jq -r '.version' .claude-plugin/plugin.json
+jq -r '.metadata.version, .plugins[0].version' .claude-plugin/marketplace.json
+jq -r '.version' mcp/package.json
 
-The script reads the routing table in `SKILL.md` to decide which references to copy, so a
-reference that is added but not routed will not reach `cli/assets/`. Verify with:
+# Every routed reference must exist; the canonical set must be 00–21.
+for ref in .claude/skills/godomaster/references/*.md; do
+  test -f "$ref" || exit 1
+done
+test "$(find .claude/skills/godomaster/references -maxdepth 1 -name '*.md' | wc -l)" -eq 22
 
-```bash
-diff -rq .claude/skills/godomaster cli/assets   # only "Only in cli/assets: README*" is expected
+# All installation channels must point at the canonical skill directory.
+git grep -n '\.claude/skills/godomaster' -- README.md README.en.md install.sh .claude-plugin
 ```
 
 ## Content Guidelines
@@ -58,6 +91,7 @@ diff -rq .claude/skills/godomaster cli/assets   # only "Only in cli/assets: READ
 - Include verification checklists at the end of each reference
 - Keep SKILL.md quick reference under 200 lines
 - Detailed content goes in reference files
+- State the exact Godot version used for validation; never imply an engine version was tested when it was not
 
 ## Git Workflow
 

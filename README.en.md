@@ -1,13 +1,14 @@
 # GodoMaster
 
 <p align="center">
-  <img src="https://github.com/Aetik-yue/GodoMaster/raw/main/icon.png" width="128" height="128" alt="GodoMaster"><br>
+  <img src="icon.png" width="128" height="128" alt="GodoMaster"><br>
   <img src="https://img.shields.io/github/stars/aetik-yue/GodoMaster?style=flat-square&label=stars" alt="Stars">
+  <img src="https://github.com/Aetik-yue/GodoMaster/actions/workflows/ci.yml/badge.svg" alt="CI">
 </p>
 
-[**简体中文**](README.md)
+[**简体中文**](README.md) | **English**
 
-A comprehensive Claude Code skill for Godot 4.x game development. Based on the official Godot documentation, covering the complete game development workflow.
+A comprehensive Claude Code skill for Godot 4.3–4.6 game development. Based on the official Godot documentation, it covers the complete game development workflow.
 
 ## What's Included
 
@@ -37,69 +38,93 @@ A comprehensive Claude Code skill for Godot 4.x game development. Based on the o
 
 ## Installation
 
-### NPM (recommended)
+The only skill source in the repository is `.claude/skills/godomaster/`. The plugin marketplace, Shell installer, and manual installation all consume that single source; no second distribution copy is maintained.
 
-```bash
-# Install globally, auto-copies to ~/.claude/skills/godomaster/
-npm install -g godomaster-skill
+### Claude Plugin Marketplace (Recommended)
 
-# Or run without installing
-npx godomaster-skill
+Run these commands in Claude Code:
+
+```text
+/plugin marketplace add Aetik-yue/GodoMaster
+/plugin install godomaster@godomaster-skill
 ```
 
-Options:
-- `npx godomaster-skill --force` — overwrite existing installation
-- `npx godomaster-skill --dry-run` — preview without installing
+The first command registers this repository as a marketplace. The second installs the `godomaster` plugin.
 
-### Shell Script (curl)
+### Shell Install (Pinned Tag or Commit)
+
+Pin the current release tag:
 
 ```bash
-# Install directly from repository
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
+  | bash -s -- --ref v2.1.0
+```
 
-# With force reinstall
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/main/install.sh | bash -s -- --force
+Pin a full commit SHA:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
+  | bash -s -- --ref <full-commit-sha>
+```
+
+Installer options:
+
+- `--check`: inspect the current installation and print its version and path without changing files.
+- `--force`: replace an existing installation.
+- `--ref <tag-or-commit>`: fetch the skill source from a specific tag or full commit SHA for reproducible installation.
+
+When running directly from a local repository, the skill files must be committed. Commit or stash local changes first, or use `--ref` to install a committed revision.
+
+Examples:
+
+```bash
+# Check the installation status for the pinned tag
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
+  | bash -s -- --ref v2.1.0 --check
+
+# Force reinstall the pinned tag
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.1.0/install.sh \
+  | bash -s -- --ref v2.1.0 --force
 ```
 
 ### Manual Copy
 
-Copy to `~/.claude/skills/godomaster/`:
+From the repository root:
 
+```bash
+mkdir -p "$HOME/.claude/skills"
+cp -R .claude/skills/godomaster "$HOME/.claude/skills/"
 ```
+
+The target should contain 22 reference documents (`00`–`21`):
+
+```text
 ~/.claude/skills/
 └── godomaster/
-    ├── SKILL.md
-    └── references/
+    ├── SKILL.md              # Main entry (routing + quick reference)
+    └── references/           # 22 detailed reference documents
+        ├── 00-workflow-and-versioning.md
         ├── 01-godot-project-setup.md
         ├── 02-godot-editor-mastery.md
         ├── ...
-        └── 18-godot-architecture-tooling.md
-        ├── 19-godot-localization.md
-        ├── 20-godot-ai-behavior.md
-        └── 21-godot-asset-pipeline.md
-```
-
-### Claude Marketplace (plugin)
-
-Install via the plugin system:
-
-```json
-// .claude-plugin/plugin.json
-{
-  "name": "godomaster",
-  "skills": ["./.claude/skills/godomaster"]
-}
+        ├── 18-godot-architecture-tooling.md
+        ├── 19-godot-localization.md           # Localization
+        ├── 20-godot-ai-behavior.md            # AI Behavior System
+        └── 21-godot-asset-pipeline.md         # Asset Pipeline
 ```
 
 ## Usage
 
-Type `/godomaster` to invoke the main skill, or mention any Godot topic to auto-load the relevant sub-skill:
+Type `/godomaster` to invoke the main skill, or mention any Godot topic to auto-load the relevant reference:
 
 - "set up a new Godot project" → project setup
 - "write a player movement script" → GDScript + physics
 - "create a dissolve shader" → shaders
 - "implement save game" → file I/O
 - "optimize draw calls" → performance
+- "add localization" → localization
+- "build a behavior tree" → AI behavior
+- "create a custom importer" → asset pipeline
 
 ## Agent Integration (Optional)
 
@@ -111,15 +136,27 @@ If you use Godot-related Agents like `godot-master`, you can wire them to the sk
 When detailed technical reference is needed, read the following GodoMaster skill files:
 
 - **Entry point**: `~/.claude/skills/godomaster/SKILL.md` (routing index + quick reference)
-- **Reference directory**: `~/.claude/skills/godomaster/references/`, 21 modules total
+- **Reference directory**: `~/.claude/skills/godomaster/references/`, 22 modules total (00–21)
 
 | File | Content |
 |------|---------|
+| `00-workflow-and-versioning.md` | Version gates, execution boundaries, acceptance workflow |
 | `01-godot-project-setup.md` | Project config, renderer, folder structure, autoloads |
 | `02-godot-editor-mastery.md` | Editor shortcuts, panels, debug tools |
-| `03-gdscript-pro.md` | GDScript type system, signals, state machines |
-| ... | ... |
-| `16-godot-networking.md` | ENet, RPC, synchronizers, lobbies |
+| `03-gdscript-pro.md` | GDScript type system, signals, state machines, object pooling |
+| `04-godot-nodes-scenes.md` | Node reference, scene composition, lifecycle, component pattern |
+| `05-godot-2d-fundamentals.md` | Sprites, TileMap, parallax, 2D lighting, camera |
+| `06-godot-3d-fundamentals.md` | Model import, PBR materials, lighting, environment, navigation |
+| `07-godot-physics.md` | Collision layers, hitbox/hurtbox, raycasting, rigid bodies, joints |
+| `08-godot-animation.md` | AnimationPlayer, Tween, AnimationTree |
+| `09-godot-ui-design.md` | Control nodes, layouts, anchors, themes, dialog system |
+| `10-godot-audio.md` | Audio buses, SFX pool, spatial audio, dynamic music |
+| `11-godot-input-system.md` | Input Map, gamepad, touch, key rebinding |
+| `12-godot-export-deploy.md` | Export presets, CI/CD, Steam/itch.io |
+| `13-godot-performance.md` | Profiling, draw calls, MultiMesh, pooling |
+| `14-godot-file-io.md` | Save/load system, JSON, ConfigFile, encryption |
+| `15-godot-shaders.md` | CanvasItem shaders, Spatial shaders, post-processing |
+| `16-godot-networking.md` | ENet, RPC, synchronizers, lobbies, client prediction |
 | `17-godot-testing.md` | GdUnit4, unit/scene testing, mocking, CI/CD |
 | `18-godot-architecture-tooling.md` | Custom Resources, @tool scripts, GDExtension, EditorPlugin, EditorScript |
 | `19-godot-localization.md` | Localization, tr(), TranslationServer, plural rules, pseudolocalization |
@@ -129,49 +166,174 @@ When detailed technical reference is needed, read the following GodoMaster skill
 
 Once configured, the Agent will consult these references when answering Godot questions, sharing the same knowledge base as the Skill.
 
+## MCP Integration (Optional, Read-only stdio MVP)
+
+The repository includes an independent `mcp/` subpackage that exposes the GodoMaster knowledge base to MCP clients over stdio. This MVP is read-only: it does not launch Godot, execute project code, run tests, import resources, or write project files. Plugin marketplace installation does not automatically install, configure, or enable this MCP server; client configuration is a deliberate user action.
+
+### Build and Configure
+
+Node.js 22 or newer is required. From the repository root:
+
+```bash
+cd mcp
+npm ci
+npm run build
+```
+
+Use [.mcp.json.example](.mcp.json.example) as a template, merge `mcpServers.godomaster` into your client's MCP configuration, and replace the example paths with absolute paths on your machine:
+
+- `command` uses `node`;
+- `args[0]` points to the absolute path `.../GodoMaster/mcp/dist/index.js`;
+- `env.GODOMASTER_SKILL_ROOT` points to the canonical skill directory `.../GodoMaster/.claude/skills/godomaster`.
+
+The repository does not include an active `.mcp.json` and does not enable MCP automatically. See [mcp/README.md](mcp/README.md) for full configuration, security boundaries, and troubleshooting.
+
+### MCP Tools
+
+| Tool | Purpose |
+|------|---------|
+| `godomaster_catalog` | List references, routes, capabilities, templates, and index statistics |
+| `godomaster_search_knowledge` | Search canonical references with deterministic lexical matching |
+| `godomaster_get_reference` | Read a reference overview, section, checklist, or full document |
+| `godomaster_get_version_info` | Query release metadata, Godot version gates, and validation evidence |
+| `godomaster_inspect_project_static` | Perform read-only static checks on a Godot project |
+| `godomaster_plan_acceptance` | Build an acceptance plan from canonical checklists |
+| `godomaster_generate_code` | Return a code template with source and constraints without writing files |
+
+The MCP also exposes catalog, version, version-gates, reference, and checklist resources, plus intake, implement-with-evidence, review-change, and acceptance-report prompts. Static inspection is a heuristic precheck, not a substitute for Godot parser, import, runtime, test, or export validation.
+
+## Testing
+
+Run from the repository root:
+
+```bash
+# Skill routing, version, link, and logo validation
+node scripts/validate-skill.mjs
+
+# Shell installer regression tests
+bash tests/install.test.sh
+
+# MCP typecheck, build, and 31 tests
+cd mcp
+npm ci
+npm run check
+npm pack --dry-run
+```
+
+GitHub Actions runs skill validation, installer regressions, ShellCheck, MCP tests, and package checks on Ubuntu, macOS, and Windows.
+
 ## Structure
 
-```
+```text
 GodoMaster/
-├── skill.json                    # Skill metadata
-├── README.md                     # This file
-├── README.zh-cn.md               # Chinese documentation
+├── skill.json                    # Skill metadata and version source
+├── README.md                     # Chinese documentation (main page)
+├── README.en.md                  # English documentation
+├── README.en-US.md               # Compatibility entry for English documentation
 ├── CLAUDE.md                     # Project guidance
+├── CHANGELOG.md                  # Release notes
+├── LICENSE                       # MIT license
 ├── install.sh                    # Shell installer
+├── .mcp.json.example             # MCP stdio template (not enabled automatically)
 ├── .gitignore
 ├── .claude-plugin/
-│   ├── plugin.json               # Plugin config
-│   └── marketplace.json          # Marketplace listing
-├── .claude/skills/godomaster/
-│   ├── SKILL.md                  # Main skill (routing + quick ref)
-│   └── references/               # 21 detailed reference files
-│       ├── 01-godot-project-setup.md
-│       ├── 02-godot-editor-mastery.md
-│       ├── 03-gdscript-pro.md
-│       ├── 04-godot-nodes-scenes.md
-│       ├── 05-godot-2d-fundamentals.md
-│       ├── 06-godot-3d-fundamentals.md
-│       ├── 07-godot-physics.md
-│       ├── 08-godot-animation.md
-│       ├── 09-godot-ui-design.md
-│       ├── 10-godot-audio.md
-│       ├── 11-godot-input-system.md
-│       ├── 12-godot-export-deploy.md
-│       ├── 13-godot-performance.md
-│       ├── 14-godot-file-io.md
-│       ├── 15-godot-shaders.md
-│       ├── 16-godot-networking.md
-│       ├── 17-godot-testing.md
-│       └── 18-godot-architecture-tooling.md
-├── cli/
-│   ├── package.json              # NPM package
-│   ├── bin/install.js            # Installer
-│   └── assets/                   # Bundled skill files
-└── src/godomaster/               # Source of truth
-    ├── data/                     # Data files (future)
-    └── templates/                # Templates (future)
+│   ├── plugin.json               # Plugin configuration
+│   └── marketplace.json          # Marketplace listing configuration
+├── mcp/                          # Independent read-only stdio MCP package
+│   ├── package.json              # Version matches skill.json
+│   ├── package-lock.json
+│   ├── README.md
+│   ├── LICENSE
+│   ├── data/                     # Search aliases and curated template metadata
+│   ├── src/                      # MCP server, index, tools, and safety layer
+│   └── test/                     # Unit, integration, and stdio smoke tests
+└── .claude/skills/godomaster/     # Single skill source
+    ├── SKILL.md                  # Main skill (routing + quick reference)
+    └── references/               # 22 detailed reference documents (00–21)
+        ├── 00-workflow-and-versioning.md      # Workflow and version gates
+        ├── 01-godot-project-setup.md          # Project setup
+        ├── 02-godot-editor-mastery.md         # Editor mastery
+        ├── 03-gdscript-pro.md                 # Advanced GDScript
+        ├── 04-godot-nodes-scenes.md           # Nodes and scenes
+        ├── 05-godot-2d-fundamentals.md        # 2D fundamentals
+        ├── 06-godot-3d-fundamentals.md        # 3D fundamentals
+        ├── 07-godot-physics.md                # Physics
+        ├── 08-godot-animation.md              # Animation
+        ├── 09-godot-ui-design.md              # UI design
+        ├── 10-godot-audio.md                  # Audio
+        ├── 11-godot-input-system.md           # Input
+        ├── 12-godot-export-deploy.md          # Export and deployment
+        ├── 13-godot-performance.md            # Performance
+        ├── 14-godot-file-io.md                # File I/O
+        ├── 15-godot-shaders.md                # Shaders
+        ├── 16-godot-networking.md             # Networking
+        ├── 17-godot-testing.md                # Testing and CI
+        ├── 18-godot-architecture-tooling.md   # Architecture and editor tooling
+        ├── 19-godot-localization.md           # Localization
+        ├── 20-godot-ai-behavior.md            # AI behavior
+        └── 21-godot-asset-pipeline.md         # Asset pipeline
+```
+
+## Quick Reference
+
+### Basic GDScript Structure
+
+```gdscript
+extends CharacterBody2D
+class_name Player
+
+const SPEED := 300.0
+signal health_changed(new_health: int)
+
+@export var max_health := 100
+@onready var sprite := $Sprite2D
+
+var health: int
+var velocity := Vector2.ZERO
+
+func _ready() -> void:
+    health = max_health
+
+func _physics_process(delta: float) -> void:
+    var direction := Input.get_axis("move_left", "move_right")
+    velocity.x = direction * SPEED
+    move_and_slide()
+```
+
+### Common Node Compositions
+
+```text
+Player (CharacterBody2D)
+├── CollisionShape2D
+├── Sprite2D / AnimatedSprite2D
+├── AnimationPlayer
+├── Camera2D
+├── Hitbox (Area2D) → CollisionShape2D
+└── Hurtbox (Area2D) → CollisionShape2D
+
+HUD (CanvasLayer)
+├── MarginContainer
+│   ├── HealthBar (TextureProgressBar)
+│   └── ScoreLabel (Label)
+```
+
+### Renderer Selection
+
+| Renderer | Use Case |
+|----------|----------|
+| **Forward+** | Desktop, high fidelity |
+| **Mobile** | Mid-range devices, balanced quality & performance |
+| **Compatibility** | Low-end devices, Web, legacy hardware |
+
+### Collision Layer Planning
+
+```text
+Layer 1: Player      Mask: 2,3,4
+Layer 2: Walls      Mask: (none)
+Layer 3: Enemies    Mask: 1,2
+Layer 4: Pickups   Mask: 1
 ```
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).

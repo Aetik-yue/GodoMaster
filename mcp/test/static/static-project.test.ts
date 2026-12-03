@@ -1,0 +1,259 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import test from "node:test";
+import { inspectProjectStatic } from "../../src/static-project.js";
+import type { SkillIndex } from "../../src/types.js";
+
+function emptyIndex(): SkillIndex {
+  return {
+    release: {
+      name: "Godot",
+      version: "4.4",
+      source: "test",
+      documentationRange: { min: "4.4", max: "4.4", source: "test" },
+      validationEvidence: [],
+      limitations: [],
+    },
+    references: [],
+    routes: [],
+    capabilities: [],
+    warnings: [],
+    stats: { referenceCount: 0, checklistItemCount: 0, codeBlockCount: 0, indexHash: "test" },
+  };
+}
+
+async function makeProject(t: test.TestContext): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "godomaster-static-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+async function put(root: string, path: string, content: string | Buffer): Promise<void> {
+  const target = join(root, path);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, content);
+}
+
+function findingIds(output: Awaited<ReturnType<typeof inspectProjectStatic>>): string[] {
+  return output.findings.map((finding) => finding.ruleId);
+}
+
+test("static audit reports missing project, main scene, autoload, preload, and ExtResource paths", async (t) => {
+  const root = await makeProject(t);
+  await put(
+    root,
+    "project.godot",
+    [
+      "config_version=5",
+      "",
+      "[application]",
+      'run/main_scene="res://scenes/missing-main.tscn"',
+      "",
+      "[autoload]",
+      'SaveManager="*res://scripts/missing-save.gd"',
+      "",
+    ].join("\n"),
+  );
+  await put(root, "scripts/player.gd", 'const PlayerScene = preload("res://scenes/missing-player.tscn")\n');
+  await put(
+    root,
+    "scenes/level.tscn",
+    '[gd_scene format=3]\n\n[ext_resource type="Texture2D" path="res://art/missing.png" id="1"]\n',
+  );
+
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+
+  assert.ok(findingIds(output).includes("project.main_scene.missing"));
+  assert.ok(findingIds(output).includes("project.autoload.missing"));
+  assert.ok(findingIds(output).includes("resource.load.missing"));
+  assert.ok(findingIds(output).includes("scene.ext_resource.missing"));
+  assert.equal(output.execution.godotInvoked, false);
+  assert.equal(output.execution.testsRun, false);
+});
+
+test("static audit reports a missing project.godot without throwing", async (t) => {
+  const root = await makeProject(t);
+  const output = await inspectProjectStatic(root, emptyIndex());
+  assert.ok(findingIds(output).includes("project.godot.missing"));
+  assert.equal(output.findings.some((finding) => finding.ruleId === "project.godot.missing" && finding.status === "fail"), true);
+  assert.equal(output.execution.godotInvoked, false);
+});
+
+test("static audit degrades dynamic resource and scene paths to warnings", async (t) => {
+  const root = await makeProject(t);
+  await put(root, "main.tscn", '[gd_scene format=3]\n');
+  await put(
+    root,
+    "project.godot",
+    'config_version=5\n\n[application]\nrun/main_scene="res://main.tscn"\n',
+  );
+  await put(
+    root,
+    "scripts/loader.gd",
+    'func load_level(name: String) -> Resource:\n    return load("res://scenes/" + name + ".tscn")\n',
+  );
+  await put(
+    root,
+    "scenes/dynamic.tscn",
+    '[gd_scene format=3]\n\n[ext_resource type="Texture2D" path="res://art/${skin}.png" id="1"]\n',
+  );
+
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+  const dynamic = output.findings.filter((finding) => finding.ruleId.endsWith(".dynamic"));
+
+  assert.ok(dynamic.some((finding) => finding.ruleId === "resource.dynamic" && finding.status === "warn"));
+  assert.ok(dynamic.some((finding) => finding.ruleId === "scene.ext_resource.dynamic" && finding.status === "warn"));
+  assert.equal(
+    output.findings.some((finding) => /^(resource|scene\.ext_resource)/.test(finding.ruleId) && finding.ruleId.endsWith(".missing")),
+    false,
+  );
+});
+
+test("static audit detects duplicate class_name declarations but ignores comments", async (t) => {
+  const root = await makeProject(t);
+  await put(root, "project.godot", "config_version=5\n");
+  await put(root, "scripts/a.gd", "class_name Player\nextends Node\n");
+  await put(root, "scripts/b.gd", "# class_name Player\nclass_name Player\nextends Node\n");
+  await put(root, "scripts/c.gd", "class_name Other\nextends Node\n");
+
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+  const duplicates = output.findings.filter((finding) => finding.ruleId === "class_name.duplicate");
+
+  assert.equal(duplicates.length, 1);
+  assert.equal(duplicates[0]?.status, "fail");
+  assert.equal(duplicates[0]?.file, "scripts/b.gd");
+  assert.match(duplicates[0]?.evidence ?? "", /scripts\/a\.gd:1/);
+});
+
+test("static audit detects shader_type fog with Compatibility and passes with Forward+", async (t) => {
+  const root = await makeProject(t);
+  await put(root, "project.godot", 'config_version=5\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n');
+  await put(root, "shaders/fog.gdshader", "shader_type spatial;\nrender_mode unshaded;\n");
+  await put(root, "shaders/custom_fog.gdshader", "shader_type fog;\n\nvoid fog():\n    ALBEDO = vec3(0.8);\n");
+
+  const compatibility = await inspectProjectStatic(root, emptyIndex(), "4.4");
+  const conflict = compatibility.findings.find((finding) => finding.ruleId === "renderer.shader_fog");
+  assert.equal(conflict?.status, "fail");
+  assert.match(conflict?.message ?? "", /Compatibility|gl_compatibility/);
+
+  await put(root, "project.godot", 'config_version=5\n\n[rendering]\nrenderer/rendering_method="forward_plus"\n');
+  const forward = await inspectProjectStatic(root, emptyIndex(), "4.4");
+  assert.equal(forward.findings.find((finding) => finding.ruleId === "renderer.shader_fog")?.status, "pass");
+});
+
+test("static audit enforces the file-count limit", async (t) => {
+  const root = await makeProject(t);
+  await put(root, "project.godot", "config_version=5\n");
+  for (let batch = 0; batch < 21; batch += 1) {
+    await Promise.all(
+      Array.from({ length: 100 }, (_, offset) => {
+        const number = batch * 100 + offset;
+        return put(root, `scripts/script_${String(number).padStart(4, "0")}.gd`, "extends Node\n");
+      }),
+    );
+  }
+  await put(root, "scripts/script_2000.gd", "extends Node\n");
+
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+
+  assert.equal(output.stats.filesScanned, 2_000);
+  assert.equal(output.stats.truncated, true);
+  assert.ok(findingIds(output).includes("audit.file_limit"));
+  assert.equal(output.stats.filesScanned <= 2_000, true);
+});
+
+test("static audit does not follow escaping paths or inspect blocked and binary content", async (t) => {
+  const root = await makeProject(t);
+  const outside = join(root, "..", `${basename(root)}-outside.gd`);
+  t.after(() => rm(outside, { force: true }));
+  await writeFile(outside, "class_name OutsideSecret\n");
+  await put(root, "project.godot", 'config_version=5\n\n[application]\nrun/main_scene="res://../' + basename(outside) + '"\n');
+  await put(root, ".godot/ignored.gd", "class_name OutsideSecret\n");
+  await put(root, "scripts/binary.gd", Buffer.from([0, 1, 2, 3]));
+
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+
+  assert.ok(findingIds(output).includes("project.main_scene.unsafe"));
+  assert.equal(output.findings.some((finding) => finding.ruleId === "class_name.duplicate"), false);
+  assert.ok(output.stats.filesSkipped >= 2);
+});
+
+test("static audit checks version-sensitive APIs and ignores commented or quoted load calls", async (t) => {
+  const root = await makeProject(t);
+  await put(
+    root,
+    "project.godot",
+    'config_version=5\n\n[application]\nconfig/features=PackedStringArray("4.3", "GL Compatibility")\n',
+  );
+  await put(
+    root,
+    "scripts/versioned.gd",
+    [
+      '# load("res://missing-comment.gd")',
+      `var note := 'load("res://missing-string.gd")'`,
+      "@export_storage var hidden_value := 1",
+      "",
+    ].join("\n"),
+  );
+
+  const inferred = await inspectProjectStatic(root, emptyIndex());
+  const versionFinding = inferred.findings.find((finding) => finding.ruleId === "version.sensitive_api");
+  assert.equal(versionFinding?.status, "fail");
+  assert.match(versionFinding?.message ?? "", /4\.3/);
+  assert.equal(inferred.findings.some((finding) => finding.ruleId.startsWith("resource.")), false);
+
+  const overridden = await inspectProjectStatic(root, emptyIndex(), "4.4.1-stable");
+  assert.equal(overridden.findings.find((finding) => finding.ruleId === "version.sensitive_api")?.status, "pass");
+});
+
+test("static audit does not infer version requirements from broad capability labels", async (t) => {
+  const root = await makeProject(t);
+  await put(
+    root,
+    "project.godot",
+    'config_version=5\n\n[application]\nconfig/features=PackedStringArray("4.3", "GL Compatibility")\n',
+  );
+  await put(
+    root,
+    "scripts/navigation.gd",
+    "extends Node\n\nvar avoidance := true\nvar agent := NavigationAgent3D.new()\n",
+  );
+  const index = emptyIndex();
+  index.capabilities.push({
+    id: "navigation-agent-avoidance",
+    label: "NavigationAgent avoidance",
+    rawMinimum: "4.4",
+    minimumVersion: "4.4.0",
+    fallback: "Disable built-in avoidance.",
+    verificationRequired: "Navigation scene test",
+    sourceLine: 20,
+  });
+
+  const output = await inspectProjectStatic(root, index, "4.3-stable");
+  assert.equal(output.findings.some((finding) => finding.ruleId === "version.sensitive_api"), false);
+});
+
+test("static audit ignores fog shader declarations inside comments", async (t) => {
+  const root = await makeProject(t);
+  await put(root, "project.godot", 'config_version=5\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n');
+  await put(root, "shaders/commented.gdshader", "// shader_type fog;\n/* shader_type fog; */\nshader_type spatial;\n");
+
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+  assert.equal(output.findings.some((finding) => finding.ruleId === "renderer.shader_fog"), false);
+});
+
+test("static audit validates gitignore coverage and export preset sections", async (t) => {
+  const root = await makeProject(t);
+  await put(root, "project.godot", "config_version=5\n");
+  await put(root, ".gitignore", ".godot/\n*.import\nexport_presets.cfg\n");
+  await put(root, "export_presets.cfg", "[preset.0]\n\n[preset.1]\n");
+
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+
+  assert.equal(output.findings.find((finding) => finding.ruleId === "project.gitignore")?.status, "pass");
+  const presets = output.findings.find((finding) => finding.ruleId === "project.export_presets");
+  assert.equal(presets?.status, "pass");
+  assert.match(presets?.message ?? "", /2 export preset/);
+});

@@ -5,6 +5,7 @@
 # === Dependencies ===
 node_modules/
 package-lock.json
+!mcp/package-lock.json
 yarn.lock
 bun.lock
 bun.lockb

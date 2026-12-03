@@ -528,8 +528,6 @@ func _ready() -> void:
     EventBus.score_updated.connect(_on_score_updated)
 ```
 
-```
-
 ## Best Practices
 
 1. **Always use static typing** — catches errors early, better autocomplete
@@ -543,7 +541,7 @@ func _ready() -> void:
 9. **Use `await` carefully** — can cause issues if node is freed during await
 10. **Group related nodes** — `add_to_group("enemies")` for easy queries
 11. **Use `StringName` (`&"literal"`)** for signal/property keys — faster than String
-12. **Prefer `@export_storage`** for data that needs serialization but not editor exposure
+12. **Prefer `@export_storage` (Godot 4.4+) for serialized data that should stay hidden in the Inspector**; on 4.3, use a normal exported property or an editor-only wrapper
 13. **Use `@warning_ignore` sparingly** — fix the root cause first
 
 ## Common Errors and Fixes
@@ -556,3 +554,18 @@ func _ready() -> void:
 | `Cannot assign to const` | Modifying a constant | Use `var` instead |
 | `Node not found` | Wrong path in `$Path` | Check scene tree, use absolute path |
 | `Condition "!is_inside_tree()"` | Accessing tree before `_ready` | Use `@onready` or wait for `_ready` |
+
+## Related References
+
+- [Workflow and version gates](00-workflow-and-versioning.md)
+- [Nodes and scenes](04-godot-nodes-scenes.md)
+- [Testing](17-godot-testing.md)
+- [AI behavior and state machines](20-godot-ai-behavior.md)
+
+## Verification Checklist
+
+- [ ] Scripts parse on the project's exact Godot version.
+- [ ] Exported properties and signals use consistent names and types.
+- [ ] Null and lifecycle risks are covered by runtime checks.
+- [ ] Stateful patterns have at least one focused test.
+- [ ] Version-sensitive APIs are guarded or documented with a fallback.
