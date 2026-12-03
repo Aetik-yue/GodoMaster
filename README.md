@@ -187,6 +187,8 @@ npm run build
 - `command` 使用 `node`；
 - `args[0]` 指向绝对路径 `.../GodoMaster/mcp/dist/index.js`；
 - `env.GODOMASTER_SKILL_ROOT` 指向 canonical skill 目录 `.../GodoMaster/.claude/skills/godomaster`。
+- 可选 `env.GODOMASTER_PROJECT_ROOT` 固定默认项目根目录，并作为静态检查的沙箱边界；显式 `projectRoot` 默认不得越界。
+- 如需允许越界，必须显式设置 `env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`，默认关闭。
 
 仓库不提供实际的 `.mcp.json`，也不会自动启用 MCP。完整配置、安全边界与排障说明见 [mcp/README.md](mcp/README.md)。
 
@@ -215,7 +217,7 @@ node scripts/validate-skill.mjs
 # Shell 安装器回归测试
 bash tests/install.test.sh
 
-# MCP 类型检查、构建与 31 项测试
+# MCP 类型检查、构建与测试
 cd mcp
 npm ci
 npm run check

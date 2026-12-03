@@ -5,6 +5,14 @@ import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 const BLOCKED_SEGMENTS = new Set([".git", ".godot", "node_modules"]);
 const BLOCKED_BASENAMES = /^\.env(?:\.|$)/i;
 
+function normalizedSegment(segment: string): string {
+  return process.platform === "win32" ? segment.toLowerCase() : segment;
+}
+
+function isBlockedSegment(segment: string): boolean {
+  return BLOCKED_SEGMENTS.has(normalizedSegment(segment));
+}
+
 export class SafeFsError extends Error {
   constructor(message: string) {
     super(message);
@@ -24,7 +32,7 @@ export function isWithinRoot(root: string, candidate: string): boolean {
 function assertAllowedSegments(relativePath: string): void {
   const segments = relativePath.split(/[\\/]+/).filter(Boolean);
   for (const segment of segments) {
-    if (BLOCKED_SEGMENTS.has(segment) || BLOCKED_BASENAMES.test(segment)) {
+    if (isBlockedSegment(segment) || BLOCKED_BASENAMES.test(segment)) {
       throw new SafeFsError(`Blocked path segment: ${segment}`);
     }
   }
@@ -94,7 +102,7 @@ export async function walkTextFiles(root: string, options: WalkOptions): Promise
     }
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (BLOCKED_SEGMENTS.has(entry.name) || BLOCKED_BASENAMES.test(entry.name)) {
+      if (isBlockedSegment(entry.name) || BLOCKED_BASENAMES.test(entry.name)) {
         skipped += 1;
         continue;
       }

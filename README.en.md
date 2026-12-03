@@ -185,6 +185,8 @@ Use [.mcp.json.example](.mcp.json.example) as a template, merge `mcpServers.godo
 - `command` uses `node`;
 - `args[0]` points to the absolute path `.../GodoMaster/mcp/dist/index.js`;
 - `env.GODOMASTER_SKILL_ROOT` points to the canonical skill directory `.../GodoMaster/.claude/skills/godomaster`.
+- Optional `env.GODOMASTER_PROJECT_ROOT` fixes the default project root and acts as the static-inspection sandbox boundary; explicit `projectRoot` values cannot escape it by default.
+- Escaping that boundary requires explicitly setting `env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`; it is disabled by default.
 
 The repository does not include an active `.mcp.json` and does not enable MCP automatically. See [mcp/README.md](mcp/README.md) for full configuration, security boundaries, and troubleshooting.
 
@@ -213,7 +215,7 @@ node scripts/validate-skill.mjs
 # Shell installer regression tests
 bash tests/install.test.sh
 
-# MCP typecheck, build, and 31 tests
+# MCP typecheck, build, and tests
 cd mcp
 npm ci
 npm run check

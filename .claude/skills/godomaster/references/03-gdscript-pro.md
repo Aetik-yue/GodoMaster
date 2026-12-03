@@ -80,12 +80,10 @@ var label := $Label          # Label (inferred from scene)
 var enemies: Array[Node2D] = []
 var scores: Array[int] = [10, 20, 30]
 
-# Typed dictionaries
-var inventory: Dictionary[String, int] = {}
-
-# Nested typed dictionaries (4.4+)
-var stats: Dictionary[String, Dictionary] = {}
-var lookup: Dictionary[String, Array[int]] = {}
+# Dictionaries (Godot 4.3-compatible; typed Dictionary[K, V] syntax is 4.4+)
+var inventory: Dictionary = {}
+var stats: Dictionary = {}
+var lookup: Dictionary = {}
 
 # StringName literals — use & for signal/property keys (performance)
 signal_name = &"health_changed"
@@ -133,7 +131,7 @@ enum State { IDLE, WALK, RUN, JUMP }
 @export_custom(PROPERTY_HINT_RANGE, "0,100,1") var custom_value: int = 50
 ```
 
-### Warning Control (4.4+)
+### Warning Control (Godot 4.0+)
 ```gdscript
 # Suppress specific GDScript warnings when justified
 @warning_ignore("shadowed_variable")
@@ -204,7 +202,7 @@ extends RefCounted
 static func clamp_angle(angle: float, min_angle: float, max_angle: float) -> float:
     return fposmod(clampf(angle, min_angle, max_angle), TAU)
 
-# Static variable — shared across all instances (4.4+)
+# Static variable — shared across all instances (Godot 4.1+)
 static var instance_count: int = 0
 
 func _init() -> void:
@@ -325,12 +323,15 @@ func _physics_process(delta: float) -> void:
 ## Common Patterns
 
 ### State Machine
+
+This is the canonical `StateMachine` / `State` implementation for the skill. AI-specific composition and usage are covered in [Godot AI & Behavior Systems](20-godot-ai-behavior.md).
+
 ```gdscript
 # state_machine.gd
 class_name StateMachine
 extends Node
 
-signal state_changed(old_state: String, new_state: String)
+signal state_changed(old_state: StringName, new_state: StringName)
 
 @export var initial_state: State
 var current_state: State
@@ -339,7 +340,8 @@ var states: Dictionary = {}
 func _ready() -> void:
     for child in get_children():
         if child is State:
-            states[child.name.to_lower()] = child
+            var state_name := StringName(child.name.to_lower())
+            states[state_name] = child
             child.state_machine = self
 
     if initial_state:
@@ -354,17 +356,23 @@ func _physics_process(delta: float) -> void:
     if current_state:
         current_state.physics_update(delta)
 
-func transition_to(new_state_name: String) -> void:
-    var new_state := states.get(new_state_name.to_lower())
-    if not new_state or new_state == current_state:
+func transition_to(new_state_name: StringName) -> void:
+    var new_state: State = states.get(StringName(new_state_name.to_lower()))
+    if new_state == null or new_state == current_state:
         return
 
     var old_state := current_state
-    current_state.exit()
+    if old_state:
+        old_state.exit()
     current_state = new_state
     current_state.enter()
-    state_changed.emit(old_state.name, new_state.name)
+    if old_state:
+        state_changed.emit(old_state.name, new_state.name)
+    else:
+        state_changed.emit(&"", new_state.name)
+```
 
+```gdscript
 # state.gd (base class)
 class_name State
 extends Node
@@ -385,39 +393,8 @@ func physics_update(_delta: float) -> void:
 ```
 
 ### Object Pooling
-```gdscript
-class_name ObjectPool
-extends Node
 
-@export var pool_scene: PackedScene
-@export var pool_size := 20
-
-var pool: Array[Node] = []
-
-func _ready() -> void:
-    for i in pool_size:
-        var obj := pool_scene.instantiate()
-        obj.visible = false
-        obj.process_mode = Node.PROCESS_MODE_DISABLED
-        add_child(obj)
-        pool.append(obj)
-
-func get_object() -> Node:
-    for obj in pool:
-        if not obj.visible:
-            obj.visible = true
-            obj.process_mode = Node.PROCESS_MODE_INHERIT
-            return obj
-    # Pool exhausted, create new
-    var obj := pool_scene.instantiate()
-    add_child(obj)
-    pool.append(obj)
-    return obj
-
-func return_object(obj: Node) -> void:
-    obj.visible = false
-    obj.process_mode = Node.PROCESS_MODE_DISABLED
-```
+Use the canonical `ObjectPool` in [Godot Performance Optimization](13-godot-performance.md#object-pooling). It tracks `available` and `in_use` explicitly and uses lifecycle hooks instead of assuming every pooled `Node` is a `CanvasItem`.
 
 ### Timer Patterns
 ```gdscript
@@ -489,7 +466,7 @@ A registry singleton that allows systems to register themselves and others to qu
 # res://scripts/core/service_locator.gd (Autoload)
 extends Node
 
-var _services: Dictionary[String, Variant] = {}
+var _services: Dictionary = {}
 
 func register_service(name: String, service: Variant) -> void:
     _services[name] = service
@@ -559,8 +536,9 @@ func _ready() -> void:
 
 - [Workflow and version gates](00-workflow-and-versioning.md)
 - [Nodes and scenes](04-godot-nodes-scenes.md)
+- [Performance and object pooling](13-godot-performance.md)
 - [Testing](17-godot-testing.md)
-- [AI behavior and state machines](20-godot-ai-behavior.md)
+- [AI behavior and state machine usage](20-godot-ai-behavior.md)
 
 ## Verification Checklist
 

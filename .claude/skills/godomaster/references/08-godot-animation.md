@@ -291,7 +291,10 @@ func slide_out(node: Control, to: Vector2, duration: float = 0.3) -> void:
 
 ## Cutscene System
 
-### Simple Timeline
+### Simple Timeline (Pseudocode)
+
+> **Scope:** This timeline is pseudocode. `CutsceneStep` is a project-defined Resource, and `show_dialog()`, `move_character()`, and `move_camera()` are project hooks. Define their types and behavior before using the snippet as compilable GDScript. For a production dialog queue, see [Godot UI Design](09-godot-ui-design.md#simple-dialog-box).
+
 ```gdscript
 extends Node
 
@@ -328,6 +331,12 @@ func execute_step(step: CutsceneStep) -> void:
 8. **Loop idle and walk**: set loop mode in animation
 9. **Don't loop attack/jump**: play once, return to idle
 10. **Crossfade transitions**: `play("walk", 0.2)` for smooth blending
+
+## Related References
+
+- [GDScript Pro](03-gdscript-pro.md)
+- [Godot UI Design](09-godot-ui-design.md)
+- [Godot AI & Behavior Systems](20-godot-ai-behavior.md)
 
 ## Verification Checklist
 - [ ] AnimationPlayer configured for each animated entity

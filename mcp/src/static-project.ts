@@ -475,6 +475,14 @@ function createOutput(projectRoot: string, findings: StaticFinding[]): StaticAud
   return {
     projectRoot,
     findings,
+    summary: { pass: 0, fail: 0, warn: 0, info: 0 },
+    omittedFindingCount: 0,
+    coverage: {
+      filesScanned: 0,
+      filesSkipped: 0,
+      truncated: false,
+      resultLimitReached: false,
+    },
     stats: { filesScanned: 0, filesSkipped: 0, truncated: false },
     execution: {
       godotInvoked: false,
@@ -487,6 +495,68 @@ function createOutput(projectRoot: string, findings: StaticFinding[]): StaticAud
       "Only text files within the configured file-count and file-size limits are inspected.",
     ],
   };
+}
+
+function serializedFindingSize(finding: StaticFinding): number {
+  return JSON.stringify(finding).length;
+}
+
+function resultLimitWarning(retainedCount: number): StaticFinding {
+  return {
+    ruleId: "audit.result_limit",
+    status: "warn",
+    confidence: "definite",
+    message: `Static audit output was limited to ${retainedCount} findings; additional findings were omitted.`,
+  };
+}
+
+function finalizeOutput(output: StaticAuditOutput): StaticAuditOutput {
+  const allFindings = output.findings;
+  const limitedFindings: StaticFinding[] = [];
+  let findingChars = 0;
+
+  for (const finding of allFindings) {
+    const size = serializedFindingSize(finding) + (limitedFindings.length > 0 ? 1 : 0);
+    if (
+      limitedFindings.length >= MAX_FINDINGS ||
+      findingChars + size + 2 > MAX_FINDING_CHARS
+    ) {
+      break;
+    }
+    limitedFindings.push(finding);
+    findingChars += size;
+  }
+
+  const resultLimitReached = limitedFindings.length < allFindings.length;
+  if (resultLimitReached) {
+    let warning = resultLimitWarning(limitedFindings.length);
+    while (
+      limitedFindings.length > 0 &&
+      (limitedFindings.length >= MAX_FINDINGS ||
+        findingChars + 1 + serializedFindingSize(warning) + 2 > MAX_FINDING_CHARS)
+    ) {
+      const removed = limitedFindings.pop();
+      if (!removed) break;
+      findingChars -= serializedFindingSize(removed) + (limitedFindings.length > 0 ? 1 : 0);
+      warning = resultLimitWarning(limitedFindings.length);
+    }
+    limitedFindings.push(warning);
+    output.stats.truncated = true;
+  }
+
+  output.findings = limitedFindings;
+  output.omittedFindingCount = allFindings.length - limitedFindings.length + (resultLimitReached ? 1 : 0);
+  output.summary = { pass: 0, fail: 0, warn: 0, info: 0 };
+  for (const finding of limitedFindings) {
+    output.summary[finding.status] += 1;
+  }
+  output.coverage = {
+    filesScanned: output.stats.filesScanned,
+    filesSkipped: output.stats.filesSkipped,
+    truncated: output.stats.truncated,
+    resultLimitReached,
+  };
+  return output;
 }
 
 export async function inspectProjectStatic(
@@ -506,7 +576,7 @@ export async function inspectProjectStatic(
       confidence: "definite",
       message: "Project root does not exist or is not accessible.",
     });
-    return output;
+    return finalizeOutput(output);
   }
 
   const scanned = new Set<string>();
@@ -799,24 +869,5 @@ export async function inspectProjectStatic(
     });
   }
 
-  const limitedFindings: StaticFinding[] = [];
-  let findingChars = 0;
-  for (const finding of findings) {
-    const size = JSON.stringify(finding).length;
-    if (limitedFindings.length >= MAX_FINDINGS || findingChars + size > MAX_FINDING_CHARS) break;
-    limitedFindings.push(finding);
-    findingChars += size;
-  }
-  if (limitedFindings.length < findings.length) {
-    output.stats.truncated = true;
-    limitedFindings.push({
-      ruleId: "audit.result_limit",
-      status: "warn",
-      confidence: "definite",
-      message: `Static audit output was limited to ${limitedFindings.length} findings; additional findings were omitted.`,
-    });
-  }
-  output.findings = limitedFindings;
-
-  return output;
+  return finalizeOutput(output);
 }

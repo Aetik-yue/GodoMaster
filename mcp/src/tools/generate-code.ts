@@ -30,6 +30,12 @@ function loadTemplates(): CodeTemplate[] {
       template.sourceReference.trim().length === 0 ||
       typeof template.sourceSection !== "string" ||
       template.sourceSection.trim().length === 0 ||
+      (template.additionalSourceSections !== undefined &&
+        (!Array.isArray(template.additionalSourceSections) ||
+          !template.additionalSourceSections.every(
+            (section) => typeof section === "string" && section.trim().length > 0,
+          ))) ||
+      (template.includeAllCodeBlocks !== undefined && typeof template.includeAllCodeBlocks !== "boolean") ||
       (template.minimumVersion !== null &&
         (typeof template.minimumVersion !== "string" || !/^\d+\.\d+/.test(template.minimumVersion))) ||
       !Array.isArray(template.constraints) ||
@@ -116,7 +122,7 @@ function resolveSection(reference: ReferenceDoc, sourceSection: string): Section
   throw new Error(`Template source section is ambiguous in ${reference.id}: ${sourceSection}`);
 }
 
-function resolveCodeBlock(section: Section, kind: CodeTemplate["kind"]): CodeBlock {
+function resolveCodeBlocks(section: Section, kind: CodeTemplate["kind"], includeAll: boolean): CodeBlock[] {
   const preferredLanguages: Record<CodeTemplate["kind"], string[]> = {
     gdscript: ["gdscript", "gd"],
     scene: ["tscn", "scene", "text", "plaintext", ""],
@@ -124,13 +130,30 @@ function resolveCodeBlock(section: Section, kind: CodeTemplate["kind"]): CodeBlo
     test: ["gdscript", "gd"],
     config: ["godot", "ini", "cfg", "text", "plaintext", ""],
   };
-  for (const language of preferredLanguages[kind]) {
-    const match = section.codeBlocks.find((block) => normalize(block.language) === language);
-    if (match) return match;
+  const matches = section.codeBlocks.filter((block) =>
+    preferredLanguages[kind].includes(normalize(block.language)),
+  );
+  if (matches.length === 0) {
+    const fallback = section.codeBlocks[0];
+    if (!fallback) throw new Error(`Template source section has no code block: ${section.heading}`);
+    return [fallback];
   }
-  const fallback = section.codeBlocks[0];
-  if (!fallback) throw new Error(`Template source section has no code block: ${section.heading}`);
-  return fallback;
+  return includeAll ? matches : matches.slice(0, 1);
+}
+
+function sourceCommentPrefix(kind: CodeTemplate["kind"]): string {
+  if (kind === "shader") return "//";
+  if (kind === "scene" || kind === "config") return ";";
+  return "#";
+}
+
+function formatSourceComment(
+  kind: CodeTemplate["kind"],
+  reference: ReferenceDoc,
+  section: Section,
+  block: CodeBlock,
+): string {
+  return `${sourceCommentPrefix(kind)} Source: ${reference.path}:${block.lineStart}-${block.lineEnd} (${section.headingPath.join(" > ")})`;
 }
 
 export function generateCode(templateId: string, index: SkillIndex): GeneratedCode {
@@ -138,22 +161,32 @@ export function generateCode(templateId: string, index: SkillIndex): GeneratedCo
   if (!template) throw new Error(`Unknown code template: ${templateId}`);
 
   const reference = resolveReference(index, template.sourceReference);
-  const section = resolveSection(reference, template.sourceSection);
-  const block = resolveCodeBlock(section, template.kind);
+  const sourceSections = [template.sourceSection, ...(template.additionalSourceSections ?? [])];
+  const sources = sourceSections.flatMap((sourceSection) => {
+    const section = resolveSection(reference, sourceSection);
+    return resolveCodeBlocks(section, template.kind, template.includeAllCodeBlocks === true).map((block) => ({
+      source: {
+        referenceId: reference.id,
+        sectionId: section.id,
+        lineStart: block.lineStart,
+        lineEnd: block.lineEnd,
+        contentHash: block.contentHash,
+      },
+      code: `${formatSourceComment(template.kind, reference, section, block)}\n${block.content}`,
+      language: block.language,
+    }));
+  });
+  const first = sources[0];
+  if (!first) throw new Error(`Template has no source sections: ${templateId}`);
 
   return {
     templateId: template.id,
     title: template.title,
     kind: template.kind,
-    code: block.content,
-    language: block.language,
-    source: {
-      referenceId: reference.id,
-      sectionId: section.id,
-      lineStart: block.lineStart,
-      lineEnd: block.lineEnd,
-      contentHash: block.contentHash,
-    },
+    code: sources.map((entry) => entry.code).join("\n\n"),
+    language: first.language,
+    source: first.source,
+    sources: sources.map((entry) => entry.source),
     minimumVersion: template.minimumVersion,
     constraints: [...template.constraints],
     dependencies: [...template.dependencies],

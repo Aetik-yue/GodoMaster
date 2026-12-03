@@ -1,10 +1,11 @@
 import { realpathSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export interface ServerConfig {
   skillRoot: string;
   projectRoot: string | null;
+  allowProjectRootOverride: boolean;
 }
 
 function existingDirectory(path: string, label: string): string {
@@ -32,7 +33,17 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ServerConfi
   return {
     skillRoot,
     projectRoot,
+    allowProjectRootOverride: env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE === "1",
   };
+}
+
+function isInsideRoot(root: string, candidate: string): boolean {
+  const rel = relative(root, candidate);
+  if (process.platform === "win32") {
+    const folded = rel.toLowerCase();
+    return folded === "" || (!folded.startsWith(`..${sep}`) && folded !== ".." && !isAbsolute(folded));
+  }
+  return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 }
 
 export function resolveProjectRoot(explicitPath: string | undefined, config: ServerConfig): string {
@@ -43,5 +54,11 @@ export function resolveProjectRoot(explicitPath: string | undefined, config: Ser
   if (!isAbsolute(selected)) {
     throw new Error("Project root must be an absolute path.");
   }
-  return existingDirectory(selected, "Project root");
+  const resolved = existingDirectory(selected, "Project root");
+  if (explicitPath && config.projectRoot && !config.allowProjectRootOverride) {
+    if (!isInsideRoot(config.projectRoot, resolved)) {
+      throw new Error("Project root escapes GODOMASTER_PROJECT_ROOT. Set GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1 to allow it.");
+    }
+  }
+  return resolved;
 }

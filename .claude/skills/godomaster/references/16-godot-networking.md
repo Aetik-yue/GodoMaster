@@ -307,69 +307,200 @@ func _physics_process(delta: float) -> void:
 ## Lobby System
 
 ### Lobby Manager
+
+The server owns registration, readiness, and the start decision. Clients send a display name to the server, the server assigns the canonical peer entry, and lobby snapshots are broadcast back to all peers.
+
 ```gdscript
 # lobby_manager.gd — Autoload
 extends Node
 
+signal lobby_changed(players: Array[Dictionary])
 signal player_joined(player_info: Dictionary)
 signal player_left(player_id: int)
 signal game_starting
 
-var players: Dictionary = {}  # { peer_id: { name, color, ready } }
-var is_host := false
+const PORT := 9999
+const MAX_PLAYERS := 4
+const MIN_PLAYERS := 1
+const GAME_SCENE := "res://scenes/world/game_level.tscn"
+
+enum LobbyPhase { LOBBY, STARTING }
+
+var players: Dictionary = {}  # { peer_id: { peer_id, name, color, ready } }
+var phase: LobbyPhase = LobbyPhase.LOBBY
+var _pending_player_name := "Player"
 
 func _ready() -> void:
     multiplayer.peer_connected.connect(_on_peer_connected)
     multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+    multiplayer.connected_to_server.connect(_on_connected_to_server)
+    multiplayer.connection_failed.connect(_on_connection_failed)
 
 func host_lobby(player_name: String) -> void:
-    is_host = true
     var peer := ENetMultiplayerPeer.new()
-    peer.create_server(9999, 4)
-    multiplayer.multiplayer_peer = peer
+    var error := peer.create_server(PORT, MAX_PLAYERS)
+    if error != OK:
+        push_error("Failed to create lobby: %d" % error)
+        return
 
-    players[1] = {"name": player_name, "color": Color.WHITE, "ready": true}
-    player_joined.emit(players[1])
+    _reset_lobby()
+    multiplayer.multiplayer_peer = peer
+    _register_local_player(player_name)
 
 func join_lobby(address: String, player_name: String) -> void:
-    is_host = false
     var peer := ENetMultiplayerPeer.new()
-    peer.create_client(address, 9999)
+    var error := peer.create_client(address, PORT)
+    if error != OK:
+        push_error("Failed to connect to lobby: %d" % error)
+        return
+
+    _reset_lobby()
+    _pending_player_name = player_name
     multiplayer.multiplayer_peer = peer
+
+func _on_connected_to_server() -> void:
+    # Registration is client -> server. The server, not the client, assigns peer data.
+    register_player.rpc_id(1, {"name": _pending_player_name})
+
+func _on_peer_connected(id: int) -> void:
+    if not multiplayer.is_server():
+        return
+    if phase != LobbyPhase.LOBBY:
+        join_rejected.rpc_id(id, "The game has already started.")
+        multiplayer.disconnect_peer.call_deferred(id, true)
+        return
+    _sync_lobby.rpc_id(id, _snapshot())
+
+func _on_peer_disconnected(id: int) -> void:
+    if not multiplayer.is_server():
+        return
+    if players.erase(id):
+        player_left.emit(id)
+        _broadcast_lobby()
+
+func _on_connection_failed() -> void:
+    _reset_lobby()
+    push_warning("Connection to the lobby failed.")
 
 @rpc("any_peer", "reliable")
 func register_player(player_info: Dictionary) -> void:
-    var id := multiplayer.get_remote_sender_id()
-    players[id] = player_info
-    player_joined.emit(player_info)
+    if not multiplayer.is_server() or phase != LobbyPhase.LOBBY:
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    if sender == 0 or players.has(sender):
+        return
+
+    var display_name := str(player_info.get("name", "")).strip_edges()
+    if display_name.is_empty():
+        display_name = "Player %d" % sender
+    display_name = display_name.substr(0, 24)
+
+    players[sender] = {
+        "peer_id": sender,
+        "name": display_name,
+        "color": Color.WHITE,
+        "ready": false
+    }
+    player_joined.emit(players[sender])
+    _broadcast_lobby()
 
 @rpc("any_peer", "reliable")
 func set_ready(ready: bool) -> void:
-    var id := multiplayer.get_remote_sender_id()
-    if players.has(id):
-        players[id].ready = ready
+    if not multiplayer.is_server() or phase != LobbyPhase.LOBBY:
+        return
+    var sender := multiplayer.get_remote_sender_id()
+    if sender == 0:
+        sender = multiplayer.get_unique_id()  # local host call
+    if not players.has(sender):
+        return
+    players[sender]["ready"] = ready
+    _broadcast_lobby()
 
-func _on_peer_connected(id: int) -> void:
-    # Send our info to the new peer
-    register_player.rpc_id(id, players[1])
-
-func _on_peer_disconnected(id: int) -> void:
-    players.erase(id)
-    player_left.emit(id)
+@rpc("any_peer", "reliable")
+func request_start_game() -> void:
+    if not multiplayer.is_server() or not can_start_game():
+        return
+    _begin_game()
 
 func can_start_game() -> bool:
-    if not is_host:
+    if not multiplayer.is_server() or phase != LobbyPhase.LOBBY:
+        return false
+    if players.size() < MIN_PLAYERS:
         return false
     for player in players.values():
         if not player.ready:
             return false
-    return players.size() >= 1  # minimum players
+    return true
+
+func _begin_game() -> void:
+    if phase != LobbyPhase.LOBBY:
+        return
+    phase = LobbyPhase.STARTING
+    start_game.rpc()
+    game_starting.emit()
+    get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
 
 @rpc("authority", "reliable")
 func start_game() -> void:
+    # The host already changed scene in _begin_game(); this RPC is for clients.
+    if multiplayer.is_server():
+        return
+    phase = LobbyPhase.STARTING
     game_starting.emit()
-    get_tree().change_scene_to_file("res://scenes/world/game_level.tscn")
+    get_tree().change_scene_to_file.call_deferred(GAME_SCENE)
+
+@rpc("authority", "reliable")
+func _sync_lobby(snapshot: Array[Dictionary]) -> void:
+    if multiplayer.is_server():
+        return
+    players.clear()
+    for info in snapshot:
+        var id := int(info.get("peer_id", 0))
+        if id > 0:
+            players[id] = info
+    lobby_changed.emit(_snapshot())
+
+@rpc("authority", "reliable")
+func join_rejected(reason: String) -> void:
+    push_warning(reason)
+    _reset_lobby()
+
+func _register_local_player(player_name: String) -> void:
+    var id := multiplayer.get_unique_id()
+    players[id] = {
+        "peer_id": id,
+        "name": player_name,
+        "color": Color.WHITE,
+        "ready": true
+    }
+    player_joined.emit(players[id])
+    _broadcast_lobby()
+
+func _broadcast_lobby() -> void:
+    var snapshot := _snapshot()
+    lobby_changed.emit(snapshot)
+    for id in players:
+        if id != multiplayer.get_unique_id():
+            _sync_lobby.rpc_id(id, snapshot)
+
+func _snapshot() -> Array[Dictionary]:
+    var snapshot: Array[Dictionary] = []
+    for id in players:
+        snapshot.append(players[id].duplicate())
+    return snapshot
+
+func _reset_lobby() -> void:
+    players.clear()
+    phase = LobbyPhase.LOBBY
+    lobby_changed.emit(_snapshot())
 ```
+
+Typical UI flow:
+
+1. Host calls `host_lobby(name)`; joining clients call `join_lobby(address, name)`.
+2. A connected client sends `register_player.rpc_id(1, {"name": name})` through `_on_connected_to_server()`.
+3. Ready buttons call `set_ready.rpc_id(1, true/false)` on clients, or `set_ready(value)` on the host.
+4. Start calls `request_start_game.rpc_id(1)` on clients, or `request_start_game()` on the host. Only the server can pass `can_start_game()` and broadcast `start_game`.
 
 ## State Synchronization
 

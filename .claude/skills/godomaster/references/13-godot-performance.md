@@ -261,6 +261,11 @@ if is_instance_valid(node):
 ```
 
 ### Object Pooling
+
+This is the canonical `ObjectPool`. Pool membership is tracked by the independent `available` and `in_use` arrays; it never infers state from `visible`, because the pool stores plain `Node` objects and not every `Node` is a `CanvasItem`.
+
+Pooled scripts can implement `on_pool_acquire()` and `on_pool_release()` to reset visuals, collision monitoring, timers, or gameplay state. The pool disables processing while an object is available.
+
 ```gdscript
 class_name ObjectPool
 extends Node
@@ -272,31 +277,59 @@ var available: Array[Node] = []
 var in_use: Array[Node] = []
 
 func _ready() -> void:
+    if scene == null:
+        push_error("ObjectPool requires a scene.")
+        return
     for i in pool_size:
-        var obj := scene.instantiate()
-        obj.visible = false
-        obj.process_mode = Node.PROCESS_MODE_DISABLED
-        add_child(obj)
-        available.append(obj)
+        var obj := _create_object()
+        if obj:
+            available.append(obj)
 
 func acquire() -> Node:
     var obj: Node
-    if available.size() > 0:
+    if not available.is_empty():
         obj = available.pop_back()
     else:
-        obj = scene.instantiate()
-        add_child(obj)
+        if scene == null:
+            push_error("ObjectPool cannot grow without a scene.")
+            return null
+        obj = _create_object()
+        if obj == null:
+            return null
 
-    obj.visible = true
-    obj.process_mode = Node.PROCESS_MODE_INHERIT
     in_use.append(obj)
+    _activate(obj)
     return obj
 
-func release(obj: Node) -> void:
-    obj.visible = false
-    obj.process_mode = Node.PROCESS_MODE_DISABLED
-    in_use.erase(obj)
+func release(obj: Node) -> bool:
+    var index := in_use.find(obj)
+    if index < 0:
+        return false
+    in_use.remove_at(index)
+    if not is_instance_valid(obj):
+        return false
+
+    _deactivate(obj)
     available.append(obj)
+    return true
+
+func _create_object() -> Node:
+    var obj := scene.instantiate()
+    if obj == null:
+        return null
+    obj.process_mode = Node.PROCESS_MODE_DISABLED
+    add_child(obj)
+    return obj
+
+func _activate(obj: Node) -> void:
+    obj.process_mode = Node.PROCESS_MODE_INHERIT
+    if obj.has_method("on_pool_acquire"):
+        obj.call("on_pool_acquire")
+
+func _deactivate(obj: Node) -> void:
+    obj.process_mode = Node.PROCESS_MODE_DISABLED
+    if obj.has_method("on_pool_release"):
+        obj.call("on_pool_release")
 ```
 
 ### Texture Memory
@@ -379,6 +412,13 @@ func _process(delta: float) -> void:
 - [ ] Objects pooled (bullets, enemies)
 - [ ] Textures compressed for target platform
 - [ ] No orphan nodes (check monitors)
+
+## Related References
+
+- [GDScript Pro](03-gdscript-pro.md)
+- [Godot Nodes & Scenes](04-godot-nodes-scenes.md)
+- [Godot Physics — projectile pooling](07-godot-physics.md#object-pool-for-bullets)
+- [Godot Testing](17-godot-testing.md)
 
 ## Verification Checklist
 - [ ] Profiler shows no bottleneck > 16ms per frame

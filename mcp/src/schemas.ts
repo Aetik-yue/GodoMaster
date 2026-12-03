@@ -1,0 +1,295 @@
+import { z } from "zod";
+
+const schemaVersion = z.literal(1);
+const stringArray = z.array(z.string());
+const acceptanceMethod = z.enum([
+  "document_review",
+  "static_check",
+  "parser",
+  "unit",
+  "scene",
+  "runtime",
+  "visual",
+  "export",
+  "performance",
+]);
+
+const routeSchema = z.object({
+  task: z.string(),
+  primary: z.string(),
+  companions: stringArray,
+  sourceLine: z.number().int(),
+});
+
+const capabilitySchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  rawMinimum: z.string(),
+  minimumVersion: z.string().nullable(),
+  fallback: z.string(),
+  verificationRequired: z.string(),
+  sourceLine: z.number().int(),
+});
+
+const templateParameterSchema = z.object({
+  name: z.string(),
+  type: z.string(),
+  default: z.string().optional(),
+  description: z.string(),
+});
+
+const codeTemplateSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  kind: z.enum(["gdscript", "scene", "shader", "test", "config"]),
+  sourceReference: z.string(),
+  sourceSection: z.string(),
+  additionalSourceSections: stringArray.optional(),
+  includeAllCodeBlocks: z.boolean().optional(),
+  minimumVersion: z.string().nullable(),
+  constraints: stringArray,
+  dependencies: stringArray,
+  parameters: z.array(templateParameterSchema),
+  acceptanceItemIds: stringArray,
+  reviewStatus: z.enum(["reviewed", "needs_fix", "unverified"]),
+});
+
+const sectionSummarySchema = z.object({
+  id: z.string(),
+  heading: z.string(),
+  headingPath: stringArray,
+  level: z.number().int(),
+  lineStart: z.number().int(),
+  lineEnd: z.number().int(),
+  excerpt: z.string(),
+  codeBlockCount: z.number().int(),
+});
+
+const acceptanceItemSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  sourceLine: z.number().int(),
+  condition: z.string().nullable(),
+  method: acceptanceMethod,
+  automation: z.enum(["candidate", "manual_only"]),
+  evidenceRequired: z.string(),
+});
+
+const validationEvidenceSchema = z.object({
+  engineVersion: z.string(),
+  scope: z.string(),
+  evidenceType: z.enum(["release_note", "test_run", "ci_job", "manual_report"]),
+  source: z.string(),
+  status: z.enum(["reported", "verified"]),
+});
+
+const releaseSchema = z.object({
+  name: z.string(),
+  version: z.string(),
+  source: z.string(),
+  documentationRange: z.object({
+    min: z.string(),
+    max: z.string(),
+    source: z.string(),
+  }),
+  validationEvidence: z.array(validationEvidenceSchema),
+  limitations: stringArray,
+});
+
+export const catalogOutputSchema = z.object({
+  schemaVersion,
+  domain: z.string().nullable(),
+  release: z.object({
+    name: z.string(),
+    version: z.string(),
+    source: z.string(),
+    documentationRange: z.object({
+      min: z.string(),
+      max: z.string(),
+      source: z.string(),
+    }),
+  }),
+  references: z.array(z.object({
+    id: z.string(),
+    order: z.number().int(),
+    title: z.string(),
+    description: z.string(),
+    path: z.string(),
+    contentHash: z.string(),
+    lineCount: z.number().int(),
+    checklistItemCount: z.number().int(),
+    codeBlockCount: z.number().int(),
+    route: routeSchema.nullable(),
+    sections: z.array(sectionSummarySchema).optional(),
+  })),
+  routes: z.array(routeSchema),
+  capabilities: z.array(capabilitySchema),
+  templates: z.array(codeTemplateSchema),
+  stats: z.object({
+    referenceCount: z.number().int(),
+    checklistItemCount: z.number().int(),
+    codeBlockCount: z.number().int(),
+    indexHash: z.string(),
+    templateCount: z.number().int(),
+  }),
+  warnings: stringArray,
+});
+
+export const searchOutputSchema = z.object({
+  schemaVersion,
+  query: z.string(),
+  expandedTerms: stringArray,
+  results: z.array(z.object({
+    score: z.number(),
+    referenceId: z.string(),
+    sourcePath: z.string(),
+    sectionId: z.string().optional(),
+    contentType: z.enum(["heading", "prose", "checklist", "code", "route"]),
+    title: z.string(),
+    snippet: z.string(),
+    lineStart: z.number().int(),
+    lineEnd: z.number().int(),
+    matchedTerms: stringArray,
+  })),
+  total: z.number().int(),
+  nextOffset: z.number().int().optional(),
+  searchMode: z.literal("lexical_with_aliases"),
+});
+
+export const referenceOutputSchema = z.object({
+  schemaVersion,
+  referenceId: z.string(),
+  title: z.string(),
+  path: z.string(),
+  part: z.enum(["overview", "checklist", "full", "section"]),
+  content: z.string(),
+  lineStart: z.number().int(),
+  lineEnd: z.number().int(),
+  truncated: z.boolean(),
+  maxChars: z.number().int(),
+  contentHash: z.string(),
+  sections: z.array(sectionSummarySchema),
+  checklist: z.array(acceptanceItemSchema),
+  related: z.array(z.object({
+    id: z.string(),
+    title: z.string(),
+    path: z.string(),
+  })),
+});
+
+export const versionInfoOutputSchema = z.object({
+  schemaVersion,
+  release: releaseSchema,
+  requestedEngineVersion: z.string().nullable(),
+  documentationRange: z.object({
+    min: z.string(),
+    max: z.string(),
+    source: z.string(),
+    requestedWithinRange: z.boolean().nullable(),
+  }),
+  capabilities: z.array(capabilitySchema.extend({
+    supported: z.boolean().nullable(),
+    status: z.enum(["supported", "below_minimum", "version_sensitive", "unknown"]),
+    message: z.string(),
+  })),
+  validationEvidence: z.array(validationEvidenceSchema),
+  requestedVersionEvidence: z.array(validationEvidenceSchema),
+  validationSummary: z.object({
+    reportedEngineVersions: stringArray,
+    verifiedEngineVersions: stringArray,
+    note: z.string(),
+  }),
+  limitations: stringArray,
+  warnings: stringArray,
+});
+
+const staticFindingSchema = z.object({
+  ruleId: z.string(),
+  status: z.enum(["pass", "fail", "warn", "info"]),
+  confidence: z.enum(["definite", "documented", "heuristic"]),
+  file: z.string().optional(),
+  line: z.number().int().optional(),
+  message: z.string(),
+  evidence: z.string().optional(),
+});
+
+export const staticAuditOutputSchema = z.object({
+  schemaVersion,
+  projectRoot: z.string(),
+  findings: z.array(staticFindingSchema),
+  summary: z.object({
+    pass: z.number().int(),
+    fail: z.number().int(),
+    warn: z.number().int(),
+    info: z.number().int(),
+  }),
+  omittedFindingCount: z.number().int(),
+  coverage: z.object({
+    filesScanned: z.number().int(),
+    filesSkipped: z.number().int(),
+    truncated: z.boolean(),
+    resultLimitReached: z.boolean(),
+  }),
+  stats: z.object({
+    filesScanned: z.number().int(),
+    filesSkipped: z.number().int(),
+    truncated: z.boolean(),
+  }),
+  execution: z.object({
+    godotInvoked: z.literal(false),
+    testsRun: z.literal(false),
+    reason: z.string(),
+  }),
+  limitations: stringArray,
+});
+
+export const acceptancePlanOutputSchema = z.object({
+  schemaVersion,
+  task: z.string(),
+  validationDepth: acceptanceMethod,
+  references: z.array(z.object({
+    id: z.string(),
+    role: z.enum(["workflow", "primary", "companion"]),
+    contentHash: z.string(),
+  })),
+  versionWarnings: stringArray,
+  acceptanceItems: z.array(acceptanceItemSchema.extend({
+    source: z.string(),
+    applicability: z.enum(["required", "conditional", "needs_review"]),
+    status: z.literal("pending"),
+    requiredForValidationDepth: acceptanceMethod,
+    plannedOrder: z.number().int(),
+  })),
+  staticPrechecks: z.array(staticFindingSchema).optional(),
+  execution: z.object({
+    testsRun: z.literal(false),
+    godotInvoked: z.literal(false),
+    reason: z.string(),
+  }),
+  limitations: stringArray,
+});
+
+const generatedCodeSourceSchema = z.object({
+  referenceId: z.string(),
+  sectionId: z.string(),
+  lineStart: z.number().int(),
+  lineEnd: z.number().int(),
+  contentHash: z.string(),
+});
+
+export const generatedCodeOutputSchema = z.object({
+  schemaVersion,
+  templateId: z.string(),
+  title: z.string(),
+  kind: z.enum(["gdscript", "scene", "shader", "test", "config"]),
+  code: z.string(),
+  language: z.string(),
+  source: generatedCodeSourceSchema,
+  sources: z.array(generatedCodeSourceSchema),
+  minimumVersion: z.string().nullable(),
+  constraints: stringArray,
+  dependencies: stringArray,
+  acceptanceItemIds: stringArray,
+  reviewStatus: z.enum(["reviewed", "needs_fix", "unverified"]),
+  written: z.literal(false),
+});
