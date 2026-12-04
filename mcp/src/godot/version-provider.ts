@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { isAbsolute, parse, dirname, relative, sep } from "node:path";
 import type { ChildProcessByStdio } from "node:child_process";
 import type { Readable } from "node:stream";
+import { parseGodotVersion } from "./version.js";
 
 export const GODOT_PROBE_ARGV = ["--version"] as const;
 export const GODOT_PROBE_TIMEOUT_MS = 5_000;
@@ -83,32 +84,16 @@ export function parseGodotVersionOutput(output: string): ParsedGodotVersion | nu
   const lines = output.replace(/^\uFEFF/, "").split(/\r?\n/);
   while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
   if (lines.length !== 1) return null;
-  const raw = lines[0]?.trim() ?? "";
-  const match = /^(?:Godot\s+)?v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[.-](.+))?$/i.exec(raw);
-  if (!match?.[1] || !match[2]) return null;
-  const suffix = (match[4] ?? "").toLowerCase();
-  const stableSuffixes = new Set([
-    "",
-    "stable",
-    "mono",
-    "official",
-    "stable.mono",
-    "stable.official",
-    "stable.official.hash",
-    "stable.steam",
-    "stable.steam.hash",
-  ]);
-  const prerelease = /^(?:dev|alpha|beta|rc)\d*$/.test(suffix);
-  const officialHash = /^(?:stable\.)?(?:official|steam)\.[0-9a-f]{8,64}$/.test(suffix);
-  if ((!prerelease && !match[3]) || (!stableSuffixes.has(suffix) && !prerelease && !officialHash)) return null;
+  const parsed = parseGodotVersion(lines[0] ?? "");
+  if (!parsed) return null;
   return {
-    exactVersion: `${match[1]}.${match[2]}${match[3] ? `.${match[3]}` : ""}`,
-    prerelease,
+    exactVersion: parsed.normalized.replace(/\.(?:dev|alpha|beta|rc)\d*$/, ""),
+    prerelease: parsed.prerelease,
   };
 }
 
 export function isGodotVersionPrerelease(version: string): boolean {
-  return /[.-](?:dev|alpha|beta|rc)\d*$/i.test(version.trim());
+  return parseGodotVersion(version)?.prerelease ?? false;
 }
 
 function neutralWorkingDirectory(): string {

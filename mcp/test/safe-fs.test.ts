@@ -60,7 +60,7 @@ test("safe filesystem rejects symlink escapes when the platform permits symlinks
   await assert.rejects(() => resolveSafePath(root, "escape/secret.txt"), SafeFsError);
 });
 
-test("safe filesystem blocks mixed-case protected segments on Windows", { skip: process.platform !== "win32" }, async (t) => {
+test("safe filesystem blocks mixed-case protected segments on every platform", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "godomaster-safe-case-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, ".GIT"));
@@ -72,7 +72,10 @@ test("safe filesystem blocks mixed-case protected segments on Windows", { skip: 
   await writeFile(join(root, ".ENV.local.gd"), "extends Node\n");
   await writeFile(join(root, "allowed.gd"), "extends Node\n");
 
-  await assert.rejects(() => resolveSafePath(root, ".GIT/blocked.gd"), SafeFsError);
+  await assert.rejects(
+    () => resolveSafePath(root, ".GIT/blocked.gd"),
+    (error) => error instanceof SafeFsError && error.code === "PATH_FORBIDDEN",
+  );
   await assert.rejects(() => resolveSafePath(root, ".GoDot/blocked.gd"), SafeFsError);
   await assert.rejects(() => resolveSafePath(root, "NODE_MODULES/blocked.gd"), SafeFsError);
   await assert.rejects(() => resolveSafePath(root, ".ENV.local.gd"), SafeFsError);

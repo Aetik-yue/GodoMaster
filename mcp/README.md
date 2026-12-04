@@ -1,6 +1,6 @@
 # GodoMaster MCP
 
-GodoMaster MCP 2.2.0 is the read-only stdio server for the GodoMaster knowledge base. It exposes canonical skill references, deterministic knowledge search, read-only context detection, version gates, static project inspection, acceptance planning, and GDScript-oriented curated code templates to MCP clients.
+GodoMaster MCP 2.3.0 is the read-only stdio server for the GodoMaster knowledge base. It exposes canonical skill references, deterministic knowledge search, read-only context detection, version gates, static project inspection, acceptance planning, GDScript-oriented curated code templates, and atomic in-memory index refresh to MCP clients.
 
 The server does not run the Godot editor or a Godot project, execute project code, run tests, perform imports, or write project files. Context detection can invoke an explicitly configured Godot executable with `--version` only, under the bounded probe rules below. It is a knowledge and static-analysis companion, not an editor automation bridge.
 
@@ -44,6 +44,7 @@ Start from the repository-root `.mcp.json.example`. Copy its `mcpServers.godomas
       ],
       "env": {
         "GODOMASTER_SKILL_ROOT": "C:/absolute/path/to/GodoMaster/.claude/skills/godomaster",
+        "GODOMASTER_PROJECT_ROOT": "C:/absolute/path/to/your/GodotProject",
         "GODOMASTER_GODOT_PATH": "C:/absolute/path/to/Godot/bin/Godot.exe"
       }
     }
@@ -84,7 +85,7 @@ The MVP uses MCP over stdio only. The MCP client starts the process, sends JSON-
 
 Do not run `node dist/index.js` as an interactive command expecting a prompt; it waits for an MCP client. Stop the server by closing the MCP client or sending its shutdown signal.
 
-The canonical index is built when the server starts. After adding, removing, or editing canonical skill content, restart the MCP process so it rebuilds the index and source hashes. If your client provides an index/fingerprint refresh capability, use that instead; do not assume a running process automatically sees canonical changes. Treat the catalog index hash as a fingerprint of the loaded content, not as evidence that a Godot project was validated.
+The canonical index is built when the server starts. References, templates, and search aliases are stored in one immutable snapshot, so catalog, search, generation, and resources never mix old reference content with new metadata. After canonical content changes, call `godomaster_refresh_index` to atomically publish a new snapshot. Until then, catalog reports `freshness.stale: true` and all tools continue serving the complete previous snapshot. Restarting the MCP process is also supported.
 
 ## Tools
 
@@ -100,8 +101,9 @@ All tools are annotated as read-only, non-destructive, idempotent, and closed-wo
 | `godomaster_inspect_project_static` | Perform read-only static checks on a Godot project. | `projectRoot`, `engineVersion` |
 | `godomaster_plan_acceptance` | Build a version-aware acceptance plan from canonical checklists. All items remain pending. | `task`, `primaryReference`, `companionReferences`, `engineVersion`, `risk`, `validationDepth` |
 | `godomaster_generate_code` | Return a curated canonical code template with source, constraints, dependencies, and acceptance items. No files are written. | `templateId` |
+| `godomaster_refresh_index` | Atomically rebuild the in-memory canonical index after reference, template, or alias changes. No files are written. | none |
 
-Every successful tool call returns `schemaVersion: 1`, `structuredContent` that conforms to the tool's advertised concrete output schema, and a text content item containing the same JSON payload for clients that do not consume structured output. This is a success-response contract: invalid input, unknown references, missing project roots, and rejected paths return `isError: true` with a diagnostic text message instead of a fabricated success payload.
+Every successful tool call returns `schemaVersion: 1`, `structuredContent` that conforms to the tool's advertised concrete output schema, and a text content item containing the same JSON payload for clients that do not consume structured output. Invalid input, unknown references/templates, missing project roots, and rejected paths return `isError: true` with a JSON text payload containing `schemaVersion`, `error.code`, `error.message`, `error.retryable`, and optional safe `error.details`. Error responses do not fabricate success `structuredContent`. Stable error codes are `INVALID_INPUT`, `UNKNOWN_REFERENCE`, `UNKNOWN_TEMPLATE`, `PATH_FORBIDDEN`, `NOT_FOUND`, `IO_ERROR`, `PROJECT_ROOT_REQUIRED`, and `INTERNAL_ERROR`.
 
 Generated templates are GDScript-oriented and include canonical source locations, constraints, dependencies, and acceptance items. They are starting points, not proof that a target project parses or behaves correctly.
 
@@ -117,7 +119,7 @@ Engine detection has three modes:
 - Configure `GODOMASTER_GODOT_PATH` to probe an explicitly selected executable. It must be an absolute path resolving to a regular file outside the project root; a project-controlled binary inside the root is rejected. There is no implicit PATH search.
 - Leave both unset to return `not_configured` without starting a process.
 
-The executable probe is deliberately constrained: fixed argv `["--version"]`, `shell: false`, ignored stdin, a neutral filesystem-root working directory, a minimal environment, a 5-second timeout, and a 64 KiB combined output limit. Only a single parseable Godot version line is accepted. Successful probes are cached by canonical executable path, size, and mtime; concurrent identical probes are coalesced. Responses expose `engine.godotInvoked`, `engine.probeArgv`, `engine.executablePath`, `projectCodeExecuted: false`, and `projectFilesWrittenByServer: false`.
+The executable probe is deliberately constrained: fixed argv `["--version"]`, `shell: false`, ignored stdin, a neutral filesystem-root working directory, a minimal environment, a 5-second timeout, and a 64 KiB combined output limit. Only a single parseable Godot version line is accepted. Stable no-patch, official, mono, Steam, and prerelease forms share one parser with version gates and static audit; unknown suffixes are rejected. Successful probes are cached by canonical executable path, size, and mtime; concurrent identical probes are coalesced. Responses expose `engine.godotInvoked`, `engine.probeArgv`, `engine.executablePath`, `projectCodeExecuted: false`, and `projectFilesWrittenByServer: false`.
 
 Project-root containment, protected-path checks, symlink handling, and scan limits apply to detection exactly as they do to static inspection. Detection does not replace explicit version confirmation or engine validation.
 
@@ -128,13 +130,14 @@ Project-root containment, protected-path checks, symlink handling, and scan limi
 - `project.godot` presence and Godot 4 configuration version.
 - Main scene and autoload references.
 - Recommended `.gitignore` entries and export preset presence.
-- Literal `preload`/`load` resource paths.
-- Scene `ext_resource` paths.
+- Literal `preload`/`load`, `ResourceLoader.load(...)`, and `@export_file(...)` resource paths.
+- Scene and resource `ext_resource` paths in `.tscn` and `.tres` files.
+- Scene reachability from the configured main scene and autoloads for fog-shader renderer checks.
 - Duplicate global `class_name` declarations.
 - Known version-sensitive API usage.
 - Fog shader and renderer compatibility.
 
-These results are heuristic static findings. They do not prove that GDScript parses, a scene imports, a shader compiles, a test passes, a game runs, or an export succeeds. Output includes `coverage` with scan counts, truncation, result-limit, and omitted-finding information. Prefer `coverage` in new clients. The duplicate top-level `stats` object is deprecated and remains only for backward compatibility.
+These results are heuristic static findings. They do not prove that GDScript parses, a scene imports, a shader compiles, a test passes, a game runs, or an export succeeds. Output includes `coverage` with scan counts, truncation, result-limit, and omitted-finding information. `summary` and `omittedByStatus` are computed before result truncation, and findings are retained by severity so omitted failures remain visible. Prefer `coverage` in new clients. The duplicate top-level `stats` object is deprecated and remains only for backward compatibility.
 
 ## Resources
 
@@ -175,7 +178,7 @@ The MVP is intentionally read-only:
 - No network requests are made by the server.
 - Static project reads are constrained to the configured project root by default; overriding that boundary requires `GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`.
 - Paths that escape the root are rejected.
-- `.git`, `.godot`, `node_modules`, and `.env*` paths are blocked.
+- `.git`, `.godot`, `node_modules`, and `.env*` path segments are blocked case-insensitively on every platform, including when selected as the project root.
 - Symbolic links and binary files are skipped during project scans.
 - Scan limits cap project inspection at 2,000 files and 1 MiB per file. Search returns at most 20 results per call, reference reads are capped at 30,000 characters, and static findings are capped at 500 items with an approximate 24,000-character serialized budget.
 
@@ -197,7 +200,7 @@ When reporting results, distinguish:
 - **Server does not start:** verify Node.js 22+, run `npm run build`, and confirm the absolute `dist/index.js` path exists.
 - **Skill root error:** verify `GODOMASTER_SKILL_ROOT` points to the directory containing `SKILL.md` and `references/`.
 - **Project root error:** pass an absolute `projectRoot` or set `GODOMASTER_PROJECT_ROOT` to an existing directory.
-- **Canonical edits are not visible:** restart the MCP process or use the client's index/fingerprint refresh capability, then compare the catalog index hash.
+- **Canonical edits are not visible:** call `godomaster_refresh_index`, then compare the catalog index hash and `freshness.stale`; restarting the MCP process is also supported.
 - **Static findings seem incomplete:** check `coverage` (not the deprecated `stats`) and the documented limitations; dynamic paths, blocked directories, large files, and truncation can reduce coverage.
 - **Client cannot see the server:** confirm the client configuration was reloaded after adding the `mcpServers` entry.
 

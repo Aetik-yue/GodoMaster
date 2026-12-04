@@ -10,6 +10,7 @@ import {
   catalogOutputSchema,
   generatedCodeOutputSchema,
   godotDetectionOutputSchema,
+  indexRefreshOutputSchema,
   referenceOutputSchema,
   searchOutputSchema,
   staticAuditOutputSchema,
@@ -25,7 +26,7 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
   await writeFile(join(projectRoot, "project.godot"), 'config_version=5\n\n[application]\nrun/main_scene="res://main.tscn"\n');
   await writeFile(join(projectRoot, "main.tscn"), '[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n');
 
-  const client = new Client({ name: "godomaster-output-contract", version: "2.2.0" });
+  const client = new Client({ name: "godomaster-output-contract", version: "2.3.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -63,6 +64,7 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
         schema: acceptancePlanOutputSchema,
       },
       { name: "godomaster_generate_code", args: { templateId: "health-component" }, schema: generatedCodeOutputSchema },
+      { name: "godomaster_refresh_index", args: {}, schema: indexRefreshOutputSchema },
     ] as const;
 
     for (const item of cases) {

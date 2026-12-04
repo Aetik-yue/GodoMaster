@@ -7,6 +7,7 @@
       ],
       "env": {
         "GODOMASTER_SKILL_ROOT": "C:/absolute/path/to/GodoMaster/.claude/skills/godomaster",
+        "GODOMASTER_PROJECT_ROOT": "C:/absolute/path/to/your/GodotProject",
         "GODOMASTER_GODOT_PATH": "C:/absolute/path/to/Godot/bin/Godot.exe"
       }
     }

@@ -62,7 +62,9 @@ jobs:
         shell: bash
         run: |
           mkdir -p "${RUNNER_TEMP}/godomaster-pack"
-          npm pack --pack-destination "${RUNNER_TEMP}/godomaster-pack"
+          npm pack --json --pack-destination "${RUNNER_TEMP}/godomaster-pack" \
+            | node -e 'let input=""; process.stdin.on("data", chunk => input += chunk); process.stdin.on("end", () => { const files = JSON.parse(input); if (!files[0]?.filename) process.exit(1); process.stdout.write(files[0].filename); });' \
+            > "${RUNNER_TEMP}/godomaster-pack/tarball-name"
 
       - name: Install packed MCP into a clean consumer
         shell: bash
@@ -70,7 +72,8 @@ jobs:
           mkdir -p "${RUNNER_TEMP}/godomaster-consumer"
           cd "${RUNNER_TEMP}/godomaster-consumer"
           npm init -y >/dev/null
-          npm install --omit=dev "${RUNNER_TEMP}/godomaster-pack/godomaster-mcp-2.2.0.tgz"
+          TARBALL="$(cat "${RUNNER_TEMP}/godomaster-pack/tarball-name")"
+          npm install --omit=dev "${RUNNER_TEMP}/godomaster-pack/${TARBALL}"
 
       - name: Run relocated packaged MCP smoke test
         shell: bash

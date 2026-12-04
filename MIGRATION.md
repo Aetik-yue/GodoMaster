@@ -1,12 +1,12 @@
-# 迁移到 GodoMaster 2.2.0
+# 迁移到 GodoMaster 2.3.0
 
-本指南覆盖旧 npm 安装用户、Claude 插件用户，以及手动配置 MCP 的用户。2.2.0 的技能源仍然只有 `.claude/skills/godomaster/`；`mcp/` 是独立的只读 stdio 子包，不会随插件市场安装自动启用。
+本指南覆盖旧 npm 安装用户、Claude 插件用户，以及手动配置 MCP 的用户。2.3.0 的技能源仍然只有 `.claude/skills/godomaster/`；`mcp/` 是独立的只读 stdio 子包，不会随插件市场安装自动启用。
 
 升级前请备份客户端的插件/MCP 配置，并记录当前安装版本与路径。不要同时保留旧技能副本和新 canonical 副本，否则路由和版本证据可能不一致。
 
 ## 旧 npm 用户
 
-旧版 npm 分发链已在 2.1.0 中移除。2.2.0 不提供根级 npm 技能包，也不恢复全局 CLI 或资产同步脚本。
+旧版 npm 分发链已在 2.1.0 中移除。2.3.0 不提供根级 npm 技能包，也不恢复全局 CLI 或资产同步脚本。
 
 1. 用 `npm ls -g --depth=0` 确认是否仍安装旧版 GodoMaster 包；若有，使用当初安装该包的包管理器卸载**列出的那个旧包**。不要猜测包名，也不要安装新的根级替代包。
 2. 如果旧安装仍在 `~/.claude/skills/godomaster` 写入技能，先移动该目录备份，再选择下方一种官方渠道重新安装。
@@ -22,13 +22,13 @@
 /plugin update godomaster@godomaster-skill
 ```
 
-随后执行 `/godomaster`，并确认插件详情中的版本为 `2.2.0`。如果客户端没有显示版本，检查 `.claude-plugin/plugin.json` 与市场缓存是否已刷新；必要时重新添加市场后再安装。
+随后执行 `/godomaster`，并确认插件详情中的版本为 `2.3.0`。如果客户端没有显示版本，检查 `.claude-plugin/plugin.json` 与市场缓存是否已刷新；必要时重新添加市场后再安装。
 
 无法使用插件市场时，可固定到发布 tag 安装，或在本地已提交的仓库中手动复制 canonical 技能目录：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
-  | bash -s -- --ref v2.2.0 --check
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
+  | bash -s -- --ref v2.3.0 --check
 ```
 
 需要替换旧技能副本时，使用同一命令加上 `--force`，不要手工把发布文件同步到第二个目录。
@@ -41,8 +41,8 @@ curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install
 2. 以根目录 `.mcp.json.example` 为模板，更新客户端自己的 MCP 配置；不要提交或启用仓库内的实际 `.mcp.json`。
 3. 将 `args[0]` 和 `GODOMASTER_SKILL_ROOT` 改为本机绝对路径。`GODOMASTER_SKILL_ROOT` 必须指向包含 `SKILL.md` 与 `references/` 的 canonical 目录。
 4. 如需显式指定 Godot 可执行文件，可设置可选的 `GODOMASTER_GODOT_PATH`。它必须是项目外常规文件的绝对路径；探测仅使用固定 `--version` 参数，不启动编辑器或加载项目。省略时不进行 PATH 搜索，也不启动进程。
-5. 重启 MCP 客户端或服务器进程，使新构建和 canonical 索引生效。如果客户端提供索引/指纹刷新能力，也可用它刷新；修改 canonical 参考后同样必须重启或刷新，不能假设旧进程自动感知文件变化。
-6. 检查客户端列出的工具和资源是否包含 2.2.0 的 detect 契约、full/section 参考资源，以及所有成功工具响应中的 `schemaVersion: 1`。
+5. 重启 MCP 客户端或服务器进程，使新构建生效。canonical 参考、模板或别名变化后，调用 `godomaster_refresh_index` 原子刷新内存快照；刷新前 catalog 会报告 `freshness.stale: true`，所有工具继续使用一致的旧快照。
+6. 检查客户端列出的工具和资源是否包含 2.3.0 的 refresh 工具、detect 契约、full/section 参考资源，以及所有成功工具响应中的 `schemaVersion: 1`；失败响应应包含稳定 `error.code`。
 
 ### 沙箱与 override
 
@@ -66,7 +66,7 @@ npm run check
 
 1. 停止 MCP 客户端，恢复升级前备份的客户端配置。
 2. 将插件或手动技能安装回退到 `2.1.0` 的已提交版本；使用对应 tag 的安装器，或从该 tag 的干净工作树复制 canonical 目录。
-3. MCP 代码和配置必须一起回滚到 2.1.0 对应版本，再运行 `npm ci`、`npm run build` 和 `npm run check`。不要混用 2.2.0 文档契约与 2.1.0 构建产物。
+3. MCP 代码和配置必须一起回滚到 2.1.0 对应版本，再运行 `npm ci`、`npm run build` 和 `npm run check`。不要混用 2.3.0 文档契约与 2.1.0 构建产物。
 4. 重启客户端，重新验证版本、工具/资源列表和只读行为。记录失败命令、退出码与日志，作为后续升级的回归证据。
 
-2.2.0 的准备过程不创建 tag 或 Release；只有在维护者完成 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) 后，固定 tag 的安装与回滚地址才可用。
+2.3.0 的准备过程不创建 tag 或 Release；只有在维护者完成 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) 后，固定 tag 的安装与回滚地址才可用。

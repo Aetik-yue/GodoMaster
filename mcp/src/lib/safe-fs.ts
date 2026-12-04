@@ -1,23 +1,30 @@
 import { createHash } from "node:crypto";
 import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
+import { GodoMasterError } from "../errors.js";
 
 const BLOCKED_SEGMENTS = new Set([".git", ".godot", "node_modules"]);
 const BLOCKED_BASENAMES = /^\.env(?:\.|$)/i;
 
 function normalizedSegment(segment: string): string {
-  return process.platform === "win32" ? segment.toLowerCase() : segment;
+  return segment.toLowerCase();
 }
 
 function isBlockedSegment(segment: string): boolean {
   return BLOCKED_SEGMENTS.has(normalizedSegment(segment));
 }
 
-export class SafeFsError extends Error {
-  constructor(message: string) {
-    super(message);
+export class SafeFsError extends GodoMasterError {
+  constructor(message: string, code: ConstructorParameters<typeof GodoMasterError>[1]["code"], cause?: unknown) {
+    super(message, { code, retryable: code === "IO_ERROR", cause });
     this.name = "SafeFsError";
   }
+}
+
+function filesystemError(message: string, cause: unknown): SafeFsError {
+  const code = typeof cause === "object" && cause !== null && "code" in cause ? String(cause.code) : "";
+  if (code === "ENOENT" || code === "ENOTDIR") return new SafeFsError(message, "NOT_FOUND", cause);
+  return new SafeFsError(message, "IO_ERROR", cause);
 }
 
 function pathComparisonValue(path: string): string {
@@ -33,22 +40,27 @@ function assertAllowedSegments(relativePath: string): void {
   const segments = relativePath.split(/[\\/]+/).filter(Boolean);
   for (const segment of segments) {
     if (isBlockedSegment(segment) || BLOCKED_BASENAMES.test(segment)) {
-      throw new SafeFsError(`Blocked path segment: ${segment}`);
+      throw new SafeFsError(`Blocked path segment: ${segment}`, "PATH_FORBIDDEN");
     }
   }
 }
 
 export async function resolveSafePath(root: string, candidate: string): Promise<string> {
-  const absoluteRoot = await realpath(root);
+  let absoluteRoot: string;
+  try {
+    absoluteRoot = await realpath(root);
+  } catch (error) {
+    throw filesystemError(`Allowed root is not accessible: ${root}`, error);
+  }
   const absoluteCandidate = isAbsolute(candidate) ? candidate : resolve(root, candidate);
   let realCandidate: string;
   try {
     realCandidate = await realpath(absoluteCandidate);
-  } catch {
-    throw new SafeFsError(`Path does not exist: ${candidate}`);
+  } catch (error) {
+    throw filesystemError(`Path does not exist: ${candidate}`, error);
   }
   if (!isWithinRoot(absoluteRoot, realCandidate)) {
-    throw new SafeFsError(`Path escapes the allowed root: ${candidate}`);
+    throw new SafeFsError(`Path escapes the allowed root: ${candidate}`, "PATH_FORBIDDEN");
   }
   assertAllowedSegments(relative(absoluteRoot, realCandidate));
   return realCandidate;
@@ -60,13 +72,23 @@ export async function readTextFile(
   maxBytes: number,
 ): Promise<{ path: string; content: string; bytes: number; sha256: string }> {
   const safePath = await resolveSafePath(root, candidate);
-  const stats = await lstat(safePath);
-  if (!stats.isFile()) throw new SafeFsError(`Not a regular file: ${candidate}`);
-  if (stats.size > maxBytes) {
-    throw new SafeFsError(`File exceeds the ${maxBytes}-byte limit: ${candidate}`);
+  let stats;
+  try {
+    stats = await lstat(safePath);
+  } catch (error) {
+    throw filesystemError(`Path could not be inspected: ${candidate}`, error);
   }
-  const buffer = await readFile(safePath);
-  if (buffer.includes(0)) throw new SafeFsError(`Binary files are not supported: ${candidate}`);
+  if (!stats.isFile()) throw new SafeFsError(`Not a regular file: ${candidate}`, "INVALID_INPUT");
+  if (stats.size > maxBytes) {
+    throw new SafeFsError(`File exceeds the ${maxBytes}-byte limit: ${candidate}`, "INVALID_INPUT");
+  }
+  let buffer: Buffer;
+  try {
+    buffer = await readFile(safePath);
+  } catch (error) {
+    throw filesystemError(`File could not be read: ${candidate}`, error);
+  }
+  if (buffer.includes(0)) throw new SafeFsError(`Binary files are not supported: ${candidate}`, "INVALID_INPUT");
   return {
     path: safePath,
     content: buffer.toString("utf8"),

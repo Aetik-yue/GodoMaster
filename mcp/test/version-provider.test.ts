@@ -51,7 +51,15 @@ test("version output parser accepts official, mono, and prerelease builds", () =
   });
   assert.equal(parseGodotVersionOutput("4.4.1.stable\nunexpected second line"), null);
   assert.equal(parseGodotVersionOutput("Godot version 4.4.1"), null);
-  assert.equal(parseGodotVersionOutput("4.4"), null);
+  assert.deepEqual(parseGodotVersionOutput("4.4\n"), {
+    exactVersion: "4.4",
+    prerelease: false,
+  });
+  assert.deepEqual(parseGodotVersionOutput("4.4.stable.official.abc12345\n"), {
+    exactVersion: "4.4",
+    prerelease: false,
+  });
+  assert.equal(parseGodotVersionOutput("4.4.garbage\n"), null);
 });
 
 test("unconfigured provider never invokes the runner", async () => {

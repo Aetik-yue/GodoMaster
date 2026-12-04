@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import test from "node:test";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+
+const repoRoot = resolve(import.meta.dirname, "../..");
+const skillRoot = join(repoRoot, ".claude", "skills", "godomaster");
+const serverEntry = join(repoRoot, "mcp", "dist", "index.js");
+
+async function connect(env: Record<string, string>) {
+  const client = new Client({ name: "godomaster-security-boundary", version: "2.3.0" });
+  await client.connect(new StdioClientTransport({
+    command: process.execPath,
+    args: [serverEntry],
+    cwd: repoRoot,
+    env: { GODOMASTER_SKILL_ROOT: skillRoot, ...env },
+    stderr: "pipe",
+  }));
+  return client;
+}
+
+function errorCode(result: Awaited<ReturnType<Client["callTool"]>>): string {
+  assert.equal(result.isError, true);
+  assert.equal(result.structuredContent, undefined);
+  const content = result.content[0];
+  assert.ok(content && content.type === "text");
+  const payload = JSON.parse(content.text) as { schemaVersion: number; error: { code: string; retryable: boolean } };
+  assert.equal(payload.schemaVersion, 1);
+  assert.equal(typeof payload.error.retryable, "boolean");
+  return payload.error.code;
+}
+
+test("stdio enforces project-root containment and protected roots without poisoning the server", { timeout: 30_000 }, async () => {
+  const sandbox = await mkdtemp(join(tmpdir(), "godomaster-security-"));
+  const root = join(sandbox, "project");
+  const nested = join(root, "nested");
+  const sibling = join(sandbox, "project-other");
+  const outside = join(sandbox, "outside");
+  const protectedRoot = join(root, ".git");
+  await Promise.all([root, nested, sibling, outside, protectedRoot].map((path) => mkdir(path, { recursive: true })));
+  await writeFile(join(root, "project.godot"), "config_version=5\n");
+  await writeFile(join(nested, "project.godot"), "config_version=5\n");
+  await writeFile(join(sibling, "project.godot"), "config_version=5\n");
+  await writeFile(join(outside, "project.godot"), "config_version=5\n");
+  await writeFile(join(protectedRoot, "project.godot"), "config_version=5\n");
+
+  const client = await connect({ GODOMASTER_PROJECT_ROOT: root });
+  try {
+    const implicit = await client.callTool({ name: "godomaster_inspect_project_static", arguments: {} });
+    assert.notEqual(implicit.isError, true);
+    const allowed = await client.callTool({ name: "godomaster_inspect_project_static", arguments: { projectRoot: nested } });
+    assert.notEqual(allowed.isError, true);
+
+    for (const projectRoot of [sibling, outside, protectedRoot]) {
+      const rejected = await client.callTool({ name: "godomaster_inspect_project_static", arguments: { projectRoot } });
+      assert.equal(errorCode(rejected), "PATH_FORBIDDEN");
+    }
+    const relative = await client.callTool({ name: "godomaster_inspect_project_static", arguments: { projectRoot: "relative/project" } });
+    assert.equal(errorCode(relative), "INVALID_INPUT");
+
+    const catalog = await client.callTool({ name: "godomaster_catalog", arguments: {} });
+    assert.notEqual(catalog.isError, true);
+  } finally {
+    await client.close();
+    await rm(sandbox, { recursive: true, force: true });
+  }
+});
+
+test("stdio allows outside roots only with explicit override and supports CLAUDE_PROJECT_DIR fallback", { timeout: 30_000 }, async () => {
+  const sandbox = await mkdtemp(join(tmpdir(), "godomaster-security-override-"));
+  const root = join(sandbox, "project");
+  const outside = join(sandbox, "outside");
+  await mkdir(root);
+  await mkdir(outside);
+  await writeFile(join(root, "project.godot"), "config_version=5\n");
+  await writeFile(join(outside, "project.godot"), "config_version=5\n");
+
+  const fallbackClient = await connect({ CLAUDE_PROJECT_DIR: root });
+  try {
+    const fallback = await fallbackClient.callTool({ name: "godomaster_detect_godot", arguments: {} });
+    assert.notEqual(fallback.isError, true);
+  } finally {
+    await fallbackClient.close();
+  }
+
+  const overrideClient = await connect({
+    GODOMASTER_PROJECT_ROOT: root,
+    GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE: "1",
+  });
+  try {
+    const allowed = await overrideClient.callTool({ name: "godomaster_inspect_project_static", arguments: { projectRoot: outside } });
+    assert.notEqual(allowed.isError, true);
+  } finally {
+    await overrideClient.close();
+    await rm(sandbox, { recursive: true, force: true });
+  }
+});

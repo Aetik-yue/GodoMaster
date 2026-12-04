@@ -35,7 +35,7 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
     script: await hashFile(join(projectRoot, "player.gd")),
   };
 
-  const client = new Client({ name: "godomaster-mcp-test", version: "2.2.0" });
+  const client = new Client({ name: "godomaster-mcp-test", version: "2.3.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -61,6 +61,7 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
       "godomaster_inspect_project_static",
       "godomaster_plan_acceptance",
       "godomaster_generate_code",
+      "godomaster_refresh_index",
     ]) {
       assert.ok(names.includes(expected), `missing tool ${expected}`);
     }
@@ -68,6 +69,7 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
       assert.equal(tool.annotations?.readOnlyHint, true);
       assert.equal(tool.annotations?.destructiveHint, false);
       assert.equal(tool.annotations?.openWorldHint, false);
+      assert.equal(tool.annotations?.idempotentHint, true);
     }
 
     const search = await client.callTool({
@@ -87,7 +89,7 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
       name: "godomaster_get_version_info",
       arguments: { engineVersion: "4.4.1-stable", capability: "export_storage" },
     });
-    assert.equal(structured(version).release.version, "2.2.0");
+    assert.equal(structured(version).release.version, "2.3.0");
 
     const manualDetection = await client.callTool({
       name: "godomaster_detect_godot",
@@ -113,6 +115,10 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
     const auditData = structured(audit);
     assert.equal(auditData.execution.godotInvoked, false);
     assert.equal(auditData.execution.testsRun, false);
+
+    const refreshed = await client.callTool({ name: "godomaster_refresh_index", arguments: {} });
+    assert.equal(structured(refreshed).refreshed, true);
+    assert.equal(structured(refreshed).index.stale, false);
 
     const plan = await client.callTool({
       name: "godomaster_plan_acceptance",
@@ -165,7 +171,9 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
       arguments: { referenceId: "missing" },
     });
     assert.equal(badReference.isError, true);
-    assert.match(badReference.content[0]?.type === "text" ? badReference.content[0].text : "", /Unknown reference/);
+    assert.equal(badReference.structuredContent, undefined);
+    const badReferenceText = badReference.content[0]?.type === "text" ? badReference.content[0].text : "";
+    assert.equal((JSON.parse(badReferenceText) as { error: { code: string } }).error.code, "UNKNOWN_REFERENCE");
 
     await assert.rejects(() => client.callTool({ name: "godomaster_unknown", arguments: {} }));
   } finally {
