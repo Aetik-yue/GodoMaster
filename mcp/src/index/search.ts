@@ -52,15 +52,22 @@ export function loadSearchAliases(url: URL = DEFAULT_ALIAS_URL): AliasData {
   if (cached?.fingerprint === fingerprint) return cached.data;
 
   const parsed = JSON.parse(raw) as Partial<AliasData>;
-  if (!parsed.aliases || typeof parsed.aliases !== "object") {
+  if (!Number.isInteger(parsed.version) || (parsed.version ?? 0) < 1) {
+    throw new Error("search-aliases.json must declare a positive integer version.");
+  }
+  if (!parsed.aliases || typeof parsed.aliases !== "object" || Array.isArray(parsed.aliases)) {
     throw new Error("search-aliases.json must contain an aliases object.");
   }
   const aliases: Record<string, string[]> = {};
   for (const [key, values] of Object.entries(parsed.aliases)) {
-    if (!Array.isArray(values)) continue;
-    aliases[key.toLowerCase()] = values.filter((value): value is string => typeof value === "string");
+    if (!key.trim() || !Array.isArray(values) || !values.every((value) => typeof value === "string" && value.trim().length > 0)) {
+      throw new Error("search-aliases.json contains an invalid alias entry.");
+    }
+    const normalizedKey = key.toLowerCase();
+    if (normalizedKey in aliases) throw new Error(`search-aliases.json contains duplicate alias: ${key}`);
+    aliases[normalizedKey] = [...values];
   }
-  const data = { version: parsed.version ?? 1, aliases };
+  const data = { version: parsed.version as number, aliases };
   ALIAS_CACHE.set(key, { fingerprint, data });
   return data;
 }
@@ -89,7 +96,10 @@ function countOccurrences(value: string, term: string): number {
   return count;
 }
 
-function expandQuery(query: string, searchAliases: SkillIndex["searchAliases"]): { terms: string[]; aliasesUsed: string[] } {
+export function expandQueryTerms(
+  query: string,
+  searchAliases: SkillIndex["searchAliases"],
+): { terms: string[]; aliasesUsed: string[] } {
   const normalizedQuery = query.trim().toLowerCase();
   const originalTerms = tokenize(query);
   const terms = [...originalTerms];
@@ -271,7 +281,7 @@ export function searchKnowledge(
   input: SearchKnowledgeInput,
 ): SearchOutput {
   const query = input.query.trim();
-  const { terms } = expandQuery(query, index.searchAliases);
+  const { terms } = expandQueryTerms(query, index.searchAliases);
   const referenceFilter = input.referenceIds ? new Set(input.referenceIds) : null;
   const typeFilter = input.contentTypes ? new Set<SearchContentType>(input.contentTypes) : null;
   const matches: Array<SearchResult & { order: number }> = [];

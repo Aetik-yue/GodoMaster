@@ -1,6 +1,6 @@
 import { isAbsolute } from "node:path";
 import { inspectProjectStatic } from "../static-project.js";
-import type { SkillIndex, StaticAuditOutput } from "../types.js";
+import type { SkillIndex, StaticAuditOptions, StaticAuditOutput } from "../types.js";
 
 export { inspectProjectStatic } from "../static-project.js";
 
@@ -19,6 +19,13 @@ export const inspectProjectStaticTool = {
         type: "string",
         description: "Optional exact Godot engine version used for API compatibility checks.",
       },
+      offset: { type: "integer", minimum: 0 },
+      limit: { type: "integer", minimum: 1, maximum: 500 },
+      status: { type: "string", enum: ["pass", "fail", "warn", "info"] },
+      ruleId: { type: "string" },
+      file: { type: "string" },
+      confidence: { type: "string", enum: ["definite", "documented", "heuristic"] },
+      includePasses: { type: "boolean" },
     },
     required: ["projectRoot"],
     additionalProperties: false,
@@ -26,7 +33,7 @@ export const inspectProjectStaticTool = {
 } as const;
 
 export async function executeInspectProjectStatic(
-  args: { projectRoot: string; engineVersion?: string },
+  args: StaticAuditOptions & { projectRoot: string; engineVersion?: string },
   index: SkillIndex,
 ): Promise<StaticAuditOutput> {
   if (!args || typeof args.projectRoot !== "string" || !isAbsolute(args.projectRoot)) {
@@ -35,5 +42,5 @@ export async function executeInspectProjectStatic(
   if (args.engineVersion !== undefined && typeof args.engineVersion !== "string") {
     throw new Error("engineVersion must be a string when provided.");
   }
-  return inspectProjectStatic(args.projectRoot, index, args.engineVersion);
+  return inspectProjectStatic(args.projectRoot, index, args.engineVersion, args);
 }

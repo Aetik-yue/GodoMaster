@@ -7,6 +7,7 @@ export interface ServerConfig {
   skillRoot: string;
   projectRoot: string | null;
   allowProjectRootOverride: boolean;
+  allowUnconfiguredProjectRoot: boolean;
   godotPath: string | null;
 }
 
@@ -44,10 +45,16 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ServerConfi
   const skillRoot = existingDirectory(configuredSkillRoot, "GodoMaster skill root");
 
   const configuredProjectRoot = env.GODOMASTER_PROJECT_ROOT ?? env.CLAUDE_PROJECT_DIR;
+  if (configuredProjectRoot) assertSafeProjectRootInput(configuredProjectRoot);
   const projectRoot = configuredProjectRoot
     ? existingDirectory(configuredProjectRoot, "GodoMaster project root")
     : null;
-  if (projectRoot) assertAllowedProjectRoot(projectRoot);
+  if (projectRoot) {
+    if (isWindowsNamespacePath(projectRoot)) {
+      throw new GodoMasterError("UNC and Windows device namespace project roots are not allowed.", { code: "PATH_FORBIDDEN" });
+    }
+    assertAllowedProjectRoot(projectRoot);
+  }
   const configuredGodotPath = env.GODOMASTER_GODOT_PATH;
   const godotPath = configuredGodotPath
     ? existingFile(configuredGodotPath, "GodoMaster Godot path")
@@ -57,6 +64,7 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ServerConfi
     skillRoot,
     projectRoot,
     allowProjectRootOverride: env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE === "1",
+    allowUnconfiguredProjectRoot: env.GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT === "1",
     godotPath,
   };
 }
@@ -80,22 +88,43 @@ function assertAllowedProjectRoot(path: string): void {
   }
 }
 
+function isWindowsNamespacePath(path: string): boolean {
+  return process.platform === "win32" && path.replace(/\\/g, "/").startsWith("//");
+}
+
+function assertSafeProjectRootInput(path: string): void {
+  if (isWindowsNamespacePath(path)) {
+    throw new GodoMasterError("UNC and Windows device namespace project roots are not allowed.", { code: "PATH_FORBIDDEN" });
+  }
+  assertAllowedProjectRoot(path);
+}
+
 export function resolveProjectRoot(explicitPath: string | undefined, config: ServerConfig): string {
-  const selected = explicitPath || config.projectRoot;
-  if (!selected) {
-    throw new Error("A project root is required. Pass projectRoot or set GODOMASTER_PROJECT_ROOT.");
-  }
-  if (!isAbsolute(selected)) {
-    throw new Error("Project root must be an absolute path.");
-  }
-  const resolved = existingDirectory(selected, "Project root");
-  assertAllowedProjectRoot(resolved);
   const configuredRoot = config.projectRoot
     ? existingDirectory(config.projectRoot, "Configured project root")
     : null;
+  if (!configuredRoot && explicitPath && !config.allowUnconfiguredProjectRoot) {
+    throw new GodoMasterError(
+      "Explicit project roots are disabled when no project sandbox is configured. Set GODOMASTER_PROJECT_ROOT or GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT=1.",
+      { code: "PROJECT_ROOT_NOT_ALLOWED" },
+    );
+  }
+  const selected = explicitPath || config.projectRoot;
+  if (!selected) {
+    throw new GodoMasterError("A project root is required. Pass projectRoot or set GODOMASTER_PROJECT_ROOT.", { code: "PROJECT_ROOT_REQUIRED" });
+  }
+  if (!isAbsolute(selected)) {
+    throw new GodoMasterError("Project root must be an absolute path.", { code: "INVALID_INPUT" });
+  }
+  assertSafeProjectRootInput(selected);
+  const resolved = existingDirectory(selected, "Project root");
+  if (isWindowsNamespacePath(resolved)) {
+    throw new GodoMasterError("UNC and Windows device namespace project roots are not allowed.", { code: "PATH_FORBIDDEN" });
+  }
+  assertAllowedProjectRoot(resolved);
   if (explicitPath && configuredRoot && !config.allowProjectRootOverride) {
     if (!isInsideRoot(configuredRoot, resolved)) {
-      throw new Error("Project root escapes GODOMASTER_PROJECT_ROOT. Set GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1 to allow it.");
+      throw new GodoMasterError("Project root escapes GODOMASTER_PROJECT_ROOT. Set GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1 to allow it.", { code: "PATH_FORBIDDEN" });
     }
   }
   return resolved;

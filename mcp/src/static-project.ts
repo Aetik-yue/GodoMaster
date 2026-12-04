@@ -9,7 +9,8 @@ import {
 import { displayPath, readTextFile, resolveSafePath, walkTextFiles } from "./lib/safe-fs.js";
 import { parseGodotVersion, versionSupports, type ParsedGodotVersion } from "./godot/version.js";
 import { GodoMasterError } from "./errors.js";
-import type { SkillIndex, StaticAuditOutput, StaticFinding } from "./types.js";
+import { sha256 } from "./index/markdown.js";
+import type { SkillIndex, StaticAuditOptions, StaticAuditOutput, StaticFinding } from "./types.js";
 
 const MAX_FILES = 2_000;
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -21,6 +22,7 @@ const RESOURCE_REFERENCE_EXTENSIONS = new Set([".gd", ".tscn", ".tres", ".godot"
 interface TextFile {
   path: string;
   content: string;
+  contentHash?: string;
   relativePath: string;
 }
 
@@ -498,6 +500,11 @@ function createOutput(projectRoot: string, findings: StaticFinding[]): StaticAud
     projectRoot,
     findings,
     summary: { pass: 0, fail: 0, warn: 0, info: 0 },
+    pageSummary: { pass: 0, fail: 0, warn: 0, info: 0 },
+    totalFindings: 0,
+    returnedFindingCount: 0,
+    resultFingerprint: "",
+    resultTruncation: { characterLimitReached: false, pageSize: MAX_FINDINGS },
     omittedFindingCount: 0,
     omittedByStatus: { pass: 0, fail: 0, warn: 0, info: 0 },
     coverage: {
@@ -525,63 +532,114 @@ function serializedFindingSize(finding: StaticFinding): number {
   return JSON.stringify(finding).length;
 }
 
-function resultLimitWarning(retainedCount: number): StaticFinding {
-  return {
-    ruleId: "audit.result_limit",
-    status: "warn",
-    confidence: "definite",
-    message: `Static audit output was limited to ${retainedCount} findings; additional findings were omitted.`,
-  };
+function compareText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
 }
 
-function finalizeOutput(output: StaticAuditOutput): StaticAuditOutput {
-  const severityOrder: Record<StaticFinding["status"], number> = { fail: 0, warn: 1, info: 2, pass: 3 };
-  const allFindings = [...output.findings].sort(
-    (left, right) => severityOrder[left.status] - severityOrder[right.status],
-  );
-  const fullSummary = { pass: 0, fail: 0, warn: 0, info: 0 };
-  for (const finding of allFindings) fullSummary[finding.status] += 1;
+function findingSortKey(finding: StaticFinding): number {
+  return { fail: 0, warn: 1, info: 2, pass: 3 }[finding.status];
+}
 
-  const limitedFindings: StaticFinding[] = [];
+function normalizedFindingFile(file: string): string {
+  return file.replace(/\\/g, "/").replace(/^\.\//, "").toLowerCase();
+}
+
+function matchesFilters(finding: StaticFinding, options: StaticAuditOptions): boolean {
+  if (options.status && finding.status !== options.status) return false;
+  if (options.ruleId && finding.ruleId !== options.ruleId) return false;
+  if (options.confidence && finding.confidence !== options.confidence) return false;
+  if (options.file && normalizedFindingFile(finding.file ?? "") !== normalizedFindingFile(options.file)) return false;
+  if (options.includePasses === false && finding.status === "pass") return false;
+  return true;
+}
+
+function countFindings(findings: StaticFinding[]): StaticAuditOutput["summary"] {
+  const summary = { pass: 0, fail: 0, warn: 0, info: 0 };
+  for (const finding of findings) summary[finding.status] += 1;
+  return summary;
+}
+
+function finalizeOutput(
+  output: StaticAuditOutput,
+  options: StaticAuditOptions,
+  scannedFiles: Map<string, string>,
+  index: SkillIndex,
+  engineVersion: string | undefined,
+): StaticAuditOutput {
+  const filtered = output.findings
+    .filter((finding) => matchesFilters(finding, options))
+    .sort((left, right) =>
+      findingSortKey(left) - findingSortKey(right) ||
+      compareText(normalizedFindingFile(left.file ?? ""), normalizedFindingFile(right.file ?? "")) ||
+      (left.line ?? 0) - (right.line ?? 0) ||
+      compareText(left.ruleId, right.ruleId) ||
+      compareText(left.evidence ?? "", right.evidence ?? "") ||
+      compareText(left.message, right.message),
+    );
+  const offset = Math.max(0, Math.floor(options.offset ?? 0));
+  const limit = Math.min(MAX_FINDINGS, Math.max(1, Math.floor(options.limit ?? MAX_FINDINGS)));
+  const pageCandidates = filtered.slice(offset, offset + limit);
+  const page: StaticFinding[] = [];
+  const skippedOversized: StaticFinding[] = [];
   let findingChars = 0;
-  for (const finding of allFindings) {
-    const size = serializedFindingSize(finding) + (limitedFindings.length > 0 ? 1 : 0);
-    if (limitedFindings.length >= MAX_FINDINGS || findingChars + size + 2 > MAX_FINDING_CHARS) break;
-    limitedFindings.push(finding);
-    findingChars += size;
-  }
-
-  const resultLimitReached = limitedFindings.length < allFindings.length;
-  const omittedByStatus = { pass: 0, fail: 0, warn: 0, info: 0 };
-  for (const finding of allFindings.slice(limitedFindings.length)) omittedByStatus[finding.status] += 1;
-  if (resultLimitReached) {
-    let warning = resultLimitWarning(limitedFindings.length);
-    while (
-      limitedFindings.length > 0 &&
-      (limitedFindings.length >= MAX_FINDINGS ||
-        findingChars + 1 + serializedFindingSize(warning) + 2 > MAX_FINDING_CHARS)
-    ) {
-      const removed = limitedFindings.pop();
-      if (!removed) break;
-      omittedByStatus[removed.status] += 1;
-      findingChars -= serializedFindingSize(removed) + (limitedFindings.length > 0 ? 1 : 0);
-      warning = resultLimitWarning(limitedFindings.length);
+  let consumed = 0;
+  let characterLimitReached = false;
+  for (const finding of pageCandidates) {
+    const size = serializedFindingSize(finding) + (page.length > 0 ? 1 : 0);
+    if (size + 2 > MAX_FINDING_CHARS) {
+      skippedOversized.push(finding);
+      consumed += 1;
+      characterLimitReached = true;
+      continue;
     }
-    limitedFindings.push(warning);
-    fullSummary.warn += 1;
-    output.stats.truncated = true;
+    if (page.length >= limit || findingChars + size + 2 > MAX_FINDING_CHARS) {
+      characterLimitReached = true;
+      break;
+    }
+    page.push(finding);
+    findingChars += size;
+    consumed += 1;
   }
 
-  output.findings = limitedFindings;
-  output.omittedFindingCount = omittedByStatus.pass + omittedByStatus.fail + omittedByStatus.warn + omittedByStatus.info;
-  output.omittedByStatus = omittedByStatus;
-  output.summary = fullSummary;
+  const omitted = [
+    ...filtered.filter((_, findingIndex) => findingIndex < offset || findingIndex >= offset + consumed),
+    ...skippedOversized,
+  ];
+  const filterIdentity = {
+    status: options.status ?? null,
+    ruleId: options.ruleId ?? null,
+    file: options.file ? normalizedFindingFile(options.file) : null,
+    confidence: options.confidence ?? null,
+    includePasses: options.includePasses ?? true,
+  };
+  const fileIdentity = [...scannedFiles.entries()]
+    .map(([path, contentHash]) => ({ path: normalizedFindingFile(path), contentHash }))
+    .sort((left, right) => compareText(left.path, right.path));
+
+  output.findings = page;
+  output.summary = countFindings(filtered);
+  output.pageSummary = countFindings(page);
+  output.totalFindings = filtered.length;
+  output.returnedFindingCount = page.length;
+  const nextOffset = offset + consumed;
+  if (nextOffset < filtered.length) output.nextOffset = nextOffset;
+  output.resultFingerprint = sha256(JSON.stringify({
+    files: fileIdentity,
+    filter: filterIdentity,
+    engineVersion: engineVersion ?? null,
+    capabilities: index.capabilities,
+    builtinVersionApis: BUILTIN_VERSION_APIS.map(({ api, minimumVersion }) => ({ api, minimumVersion })),
+  }));
+  output.resultTruncation = { characterLimitReached, pageSize: limit };
+  output.omittedFindingCount = omitted.length;
+  output.omittedByStatus = countFindings(omitted);
   output.coverage = {
     filesScanned: output.stats.filesScanned,
     filesSkipped: output.stats.filesSkipped,
-    truncated: output.stats.truncated,
-    resultLimitReached,
+    truncated: output.stats.truncated || characterLimitReached,
+    resultLimitReached: characterLimitReached,
   };
+  output.stats.truncated = output.stats.truncated || characterLimitReached;
   return output;
 }
 
@@ -589,9 +647,11 @@ export async function inspectProjectStatic(
   projectRoot: string,
   index: SkillIndex,
   engineVersion?: string,
+  options: StaticAuditOptions = {},
 ): Promise<StaticAuditOutput> {
   const output = createOutput(projectRoot, []);
   const findings = output.findings;
+  const scannedFiles = new Map<string, string>();
   let safeRoot: string;
   try {
     safeRoot = await realpath(projectRoot);
@@ -602,7 +662,7 @@ export async function inspectProjectStatic(
       confidence: "definite",
       message: "Project root does not exist or is not accessible.",
     });
-    return finalizeOutput(output);
+    return finalizeOutput(output, options, scannedFiles, index, engineVersion);
   }
 
   const scanned = new Set<string>();
@@ -629,8 +689,9 @@ export async function inspectProjectStatic(
       const record = await readTextFile(safeRoot, path, MAX_FILE_BYTES);
       if (scanned.has(record.path)) return null;
       scanned.add(record.path);
+      scannedFiles.set(displayPath(safeRoot, record.path), record.sha256);
       output.stats.filesScanned += 1;
-      return { path: record.path, content: record.content, relativePath: displayPath(safeRoot, record.path) };
+      return { path: record.path, content: record.content, contentHash: record.sha256, relativePath: displayPath(safeRoot, record.path) };
     } catch (error) {
       output.stats.filesSkipped += 1;
       if (required) {
@@ -944,5 +1005,5 @@ export async function inspectProjectStatic(
     });
   }
 
-  return finalizeOutput(output);
+  return finalizeOutput(output, options, scannedFiles, index, engineVersion);
 }

@@ -21,6 +21,7 @@ test("resolveProjectRoot keeps explicit paths inside the configured project sand
     skillRoot: root,
     projectRoot: root,
     allowProjectRootOverride: false,
+    allowUnconfiguredProjectRoot: false,
     godotPath: null,
   };
 
@@ -43,6 +44,7 @@ test("resolveProjectRoot allows an explicit outside path only when override is e
     skillRoot: root,
     projectRoot: root,
     allowProjectRootOverride: true,
+    allowUnconfiguredProjectRoot: false,
     godotPath: null,
   };
 
@@ -68,6 +70,40 @@ test("resolveConfig validates absolute directories and Godot executable files", 
     () => resolveConfig({ ...env, GODOMASTER_GODOT_PATH: root }),
     /is not a file/,
   );
+});
+
+test("resolveProjectRoot fails closed without a configured sandbox unless explicitly enabled", async (t) => {
+  const root = await makeDirectory(t, "godomaster-config-unconfigured-");
+  const config: ServerConfig = {
+    skillRoot: root,
+    projectRoot: null,
+    allowProjectRootOverride: false,
+    allowUnconfiguredProjectRoot: false,
+    godotPath: null,
+  };
+  assert.throws(() => resolveProjectRoot(root, config), /Explicit project roots are disabled/);
+  assert.equal(
+    resolveProjectRoot(root, { ...config, allowUnconfiguredProjectRoot: true }),
+    realpathSync(root),
+  );
+  assert.equal(resolveConfig({
+    GODOMASTER_SKILL_ROOT: root,
+    GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT: "1",
+  }).allowUnconfiguredProjectRoot, true);
+});
+
+test("Windows namespace project roots are rejected before filesystem access", { skip: process.platform !== "win32" }, async (t) => {
+  const root = await makeDirectory(t, "godomaster-config-namespace-");
+  const config: ServerConfig = {
+    skillRoot: root,
+    projectRoot: null,
+    allowProjectRootOverride: false,
+    allowUnconfiguredProjectRoot: true,
+    godotPath: null,
+  };
+  for (const path of ["\\\\server\\share", "//server/share", "\\\\?\\C:\\project", "//?/C:/project"]) {
+    assert.throws(() => resolveProjectRoot(path, config), /UNC and Windows device namespace/);
+  }
 });
 
 test("resolveConfig enables project-root override only for the explicit 1 switch", async (t) => {

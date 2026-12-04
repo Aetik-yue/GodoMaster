@@ -4,6 +4,30 @@ All notable changes to GodoMaster are documented in this file.
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-04
+
+### Added
+
+- Added `godomaster_route_task` for deterministic canonical task routing and ready-to-use acceptance-plan input.
+- Added `godomaster_evaluate_acceptance` for machine-readable evaluation of user-supplied validation evidence.
+- Added optional static preflight to acceptance plans, including summary, coverage, limitations, and result fingerprint.
+- Added static-audit pagination, filters, full/page summaries, continuation offsets, and result fingerprints.
+- Added fail-closed behavior for missing or corrupt required template and alias assets.
+- Added `GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT` for explicit unrestricted per-call project roots.
+
+### Changed
+
+- Static-audit result-budget metadata is now separate from audit findings and no longer inflates warning summaries.
+- Static findings use deterministic cross-platform ordering and remain retrievable beyond the default page budget.
+- Explicit project roots are rejected when no sandbox root is configured unless the new opt-in is enabled.
+- Windows UNC and device namespace project roots are rejected before filesystem resolution.
+
+### Fixed
+
+- Preserved the previous coherent index snapshot when a refresh fails on corrupt canonical data.
+- Corrected static-audit omitted counts for offsets beyond the available result set.
+- Clarified MCP rollback targets: 2.2.0 is the first MCP release; earlier rollbacks disable or remove MCP.
+
 ## [2.3.0] - 2026-12-04
 
 ### Added

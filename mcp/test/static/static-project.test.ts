@@ -48,6 +48,7 @@ function assertSummaryMatchesFindings(
 ): void {
   const retained = { pass: 0, fail: 0, warn: 0, info: 0 };
   for (const finding of output.findings) retained[finding.status] += 1;
+  assert.deepEqual(output.pageSummary, retained);
   assert.deepEqual(output.summary, {
     pass: retained.pass + output.omittedByStatus.pass,
     fail: retained.fail + output.omittedByStatus.fail,
@@ -289,7 +290,7 @@ test("static audit enforces the file-count limit", async (t) => {
   assertSummaryMatchesFindings(output);
 });
 
-test("static audit includes the result-limit warning inside the 500-finding cap", async (t) => {
+test("static audit paginates findings beyond the 500-item page cap", async (t) => {
   const root = await makeProject(t);
   await put(root, "project.godot", "config_version=5\n");
   await put(
@@ -301,22 +302,28 @@ test("static audit includes the result-limit warning inside the 500-finding cap"
     ).join("\n"),
   );
 
-  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+  const first = await inspectProjectStatic(root, emptyIndex(), "4.4", { limit: 500 });
+  const collected = [...first.findings];
+  let offset = first.nextOffset;
+  while (offset !== undefined) {
+    const page = await inspectProjectStatic(root, emptyIndex(), "4.4", { limit: 500, offset });
+    assert.equal(page.resultFingerprint, first.resultFingerprint);
+    collected.push(...page.findings);
+    offset = page.nextOffset;
+  }
 
-  assert.ok(output.findings.length <= 500);
-  assert.equal(output.findings.at(-1)?.ruleId, "audit.result_limit");
-  assert.equal(output.findings.at(-1)?.status, "warn");
-  assert.ok(output.omittedFindingCount > 0);
-  assert.equal(output.coverage.resultLimitReached, true);
-  assert.equal(output.coverage.truncated, true);
-  assert.equal(output.stats.truncated, true);
-  assert.equal(output.summary.fail, 510);
-  assert.ok(output.omittedByStatus.fail > 0);
-  assert.equal(output.findings[0]?.status, "fail");
-  assertSummaryMatchesFindings(output);
+  assert.ok(first.findings.length <= 500);
+  assert.equal(first.nextOffset, first.findings.length);
+  assert.equal(first.resultTruncation.characterLimitReached, true);
+  assert.equal(first.coverage.resultLimitReached, true);
+  assert.equal(first.summary.fail, 510);
+  assert.ok(first.omittedByStatus.fail > 0);
+  assert.equal(first.findings[0]?.status, "fail");
+  assert.equal(collected.filter((finding) => finding.status === "fail").length, 510);
+  assertSummaryMatchesFindings(first);
 });
 
-test("static audit character budget includes the result-limit warning", async (t) => {
+test("static audit character budget reports truncation metadata and a continuation offset", async (t) => {
   const root = await makeProject(t);
   await put(root, "project.godot", "config_version=5\n");
   const dynamicArgument = `"res://scenes/" + "${"x".repeat(120)}" + ".tscn"`;
@@ -329,10 +336,12 @@ test("static audit character budget includes the result-limit warning", async (t
   const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
 
   assert.ok(output.findings.length < 500);
-  assert.equal(output.findings.at(-1)?.ruleId, "audit.result_limit");
+  assert.ok(output.findings.every((finding) => finding.ruleId !== "audit.result_limit"));
   assert.ok(output.omittedFindingCount > 0);
   assert.equal(output.coverage.resultLimitReached, true);
   assert.equal(output.coverage.truncated, true);
+  assert.equal(output.resultTruncation.characterLimitReached, true);
+  assert.equal(output.nextOffset, output.findings.length);
   assert.ok(JSON.stringify(output.findings).length <= 24_000);
   assert.ok(output.omittedByStatus.warn > 0);
   assertSummaryMatchesFindings(output);

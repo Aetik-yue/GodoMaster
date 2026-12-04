@@ -56,6 +56,12 @@ test("IndexStore keeps one coherent snapshot and refreshes atomically", async (t
   const refreshedSearch = searchKnowledge(store.get(), { query: "cache" });
   assert.ok(refreshedSearch.expandedTerms.includes("testing"));
   assert.ok(refreshedSearch.results.some((result) => result.referenceId === "17-godot-testing"));
+
+  const beforeCorruption = store.get();
+  await writeFile(templateUrl, "not json", "utf8");
+  await assert.rejects(store.refresh(), /Required code templates could not be loaded/);
+  assert.equal(store.get(), beforeCorruption);
+  assert.equal((await store.status()).stale, true);
 });
 
 test("IndexStore tracks repository-level release metadata and publishes one freshness identity", async (t) => {
@@ -91,6 +97,17 @@ test("IndexStore tracks repository-level release metadata and publishes one fres
   assert.equal(refreshed.stale, false);
   assert.equal(refreshed.sourceFingerprint, store.get().freshness.sourceFingerprint);
   assert.equal(refreshed.sourceFileCount, store.get().freshness.sourceFileCount);
+});
+
+test("IndexStore rejects schema-invalid alias data instead of publishing a degraded snapshot", async (t) => {
+  const fixture = await createKnowledgeFixture();
+  t.after(fixture.cleanup);
+  const aliasesUrl = join(fixture.root, "invalid-aliases.json");
+  await writeFile(aliasesUrl, JSON.stringify({ version: 1, aliases: { broken: "not-an-array" } }), "utf8");
+  await assert.rejects(
+    IndexStore.create({ skillRoot: fixture.root, aliasesUrl: pathToFileURL(aliasesUrl) }),
+    /Required search aliases could not be loaded/,
+  );
 });
 
 test("buildVerifiedSnapshot retries unstable sources and refuses to publish after repeated changes", async () => {

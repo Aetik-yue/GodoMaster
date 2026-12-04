@@ -56,14 +56,14 @@ The first command registers this repository as a marketplace. The second install
 Pin the current release tag:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
-  | bash -s -- --ref v2.3.0
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install.sh \
+  | bash -s -- --ref v2.4.0
 ```
 
 Pin a full commit SHA:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install.sh \
   | bash -s -- --ref <full-commit-sha>
 ```
 
@@ -79,12 +79,12 @@ Examples:
 
 ```bash
 # Check the installation status for the pinned tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
-  | bash -s -- --ref v2.3.0 --check
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install.sh \
+  | bash -s -- --ref v2.4.0 --check
 
 # Force reinstall the pinned tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
-  | bash -s -- --ref v2.3.0 --force
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install.sh \
+  | bash -s -- --ref v2.4.0 --force
 ```
 
 ### Manual Copy
@@ -187,6 +187,7 @@ Use [.mcp.json.example](.mcp.json.example) as a template, merge `mcpServers.godo
 - `env.GODOMASTER_SKILL_ROOT` points to the canonical skill directory `.../GodoMaster/.claude/skills/godomaster`.
 - Optional `env.GODOMASTER_GODOT_PATH` explicitly selects the absolute path of a Godot executable; the example uses a placeholder path, so delete the key when it is not needed. It must resolve to a regular file outside the project root, and the probe uses only the fixed `--version` argument without loading the project.
 - Optional `env.GODOMASTER_PROJECT_ROOT` fixes the default project root and acts as the static-inspection sandbox boundary; explicit `projectRoot` values cannot escape it by default.
+- Without a configured project root, explicit `projectRoot` values are rejected unless `env.GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT=1` is intentionally set.
 - Escaping that boundary requires explicitly setting `env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`; it is disabled by default.
 
 The repository does not include an active `.mcp.json` and does not enable MCP automatically. See [mcp/README.md](mcp/README.md) for full configuration, security boundaries, and troubleshooting.
@@ -196,16 +197,18 @@ The repository does not include an active `.mcp.json` and does not enable MCP au
 | Tool | Purpose |
 |------|---------|
 | `godomaster_catalog` | List references, routes, capabilities, templates, and index statistics |
+| `godomaster_route_task` | Rank canonical routes for a task and suggest acceptance-plan input |
 | `godomaster_search_knowledge` | Search canonical references with deterministic lexical matching |
 | `godomaster_get_reference` | Read a reference overview, section, checklist, or full document |
 | `godomaster_get_version_info` | Query release metadata, Godot version gates, and validation evidence |
 | `godomaster_detect_godot` | Detect project configuration and version context read-only, without launching a Godot project |
 | `godomaster_inspect_project_static` | Perform read-only static checks on a Godot project |
-| `godomaster_plan_acceptance` | Build an acceptance plan from canonical checklists |
+| `godomaster_plan_acceptance` | Build an acceptance plan from canonical checklists with optional static preflight |
+| `godomaster_evaluate_acceptance` | Evaluate user-supplied acceptance evidence without running commands or Godot |
 | `godomaster_generate_code` | Return a code template with source and constraints without writing files |
 | `godomaster_refresh_index` | Atomically refresh the in-memory canonical index without writing files |
 
-The MCP exposes catalog, version, version-gates, reference, full-reference, section-reference, and checklist resources, plus intake, implement-with-evidence, review-change, and acceptance-report prompts. `godomaster_get_reference` supports `overview`, `checklist`, `section`, and `full`; static-audit clients should prefer `coverage`, while the duplicate `stats` fields are deprecated but retained for compatibility. Static-audit `summary` and `omittedByStatus` are computed before truncation, so serious failures cannot be silently hidden by the result limit. Every successful tool response guarantees `schemaVersion: 1`, `structuredContent` matching its advertised output schema, and equivalent JSON text; failures return `isError: true` with a stable error code. Code templates are GDScript-oriented. Index, templates, and aliases share one snapshot; call `godomaster_refresh_index` to atomically refresh after canonical content changes. Both detect and static inspection are read-only prechecks, not substitutes for Godot parser, import, runtime, test, or export validation.
+The MCP exposes catalog, version, version-gates, reference, full-reference, section-reference, and checklist resources, plus intake, implement-with-evidence, review-change, and acceptance-report prompts. `godomaster_get_reference` supports `overview`, `checklist`, `section`, and `full`. Static inspection supports `offset`, `limit`, status/rule/file/confidence filters, `nextOffset`, and `resultFingerprint` for continuation and page consistency. Static-audit `summary` and `omittedByStatus` are computed before truncation, so serious failures cannot be silently hidden by the result limit. Every successful tool response guarantees `schemaVersion: 1`, `structuredContent` matching its advertised output schema, and equivalent JSON text; failures return `isError: true` with a stable error code. Code templates are GDScript-oriented. Index, templates, and aliases share one snapshot; call `godomaster_refresh_index` to atomically refresh after canonical content changes. Acceptance plans can include static preflight, and acceptance evaluation only organizes user evidence without running tests. Both detect and static inspection are read-only prechecks, not substitutes for Godot parser, import, runtime, test, or export validation.
 
 ## Testing
 

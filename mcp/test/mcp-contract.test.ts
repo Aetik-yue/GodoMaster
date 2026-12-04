@@ -21,7 +21,7 @@ function toolError(result: Awaited<ReturnType<Client["callTool"]>>): string {
 }
 
 test("MCP consumer contract exposes stable tools, prompts, resources, and errors", { timeout: 30_000 }, async () => {
-  const client = new Client({ name: "godomaster-contract", version: "2.3.0" });
+  const client = new Client({ name: "godomaster-contract", version: "2.4.0" });
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -34,12 +34,14 @@ test("MCP consumer contract exposes stable tools, prompts, resources, and errors
     assert.deepEqual(listed.tools.map((tool) => tool.name).sort(), [
       "godomaster_catalog",
       "godomaster_detect_godot",
+      "godomaster_evaluate_acceptance",
       "godomaster_generate_code",
       "godomaster_get_reference",
       "godomaster_get_version_info",
       "godomaster_inspect_project_static",
       "godomaster_plan_acceptance",
       "godomaster_refresh_index",
+      "godomaster_route_task",
       "godomaster_search_knowledge",
     ]);
     for (const tool of listed.tools) {

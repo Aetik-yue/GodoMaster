@@ -149,10 +149,20 @@ export interface StaticFinding {
   ruleId: string;
   status: "pass" | "fail" | "warn" | "info";
   confidence: "definite" | "documented" | "heuristic";
-  file?: string;
-  line?: number;
+  file?: string | undefined;
+  line?: number | undefined;
   message: string;
-  evidence?: string;
+  evidence?: string | undefined;
+}
+
+export interface StaticAuditOptions {
+  offset?: number | undefined;
+  limit?: number | undefined;
+  status?: StaticFinding["status"] | undefined;
+  ruleId?: string | undefined;
+  file?: string | undefined;
+  confidence?: StaticFinding["confidence"] | undefined;
+  includePasses?: boolean | undefined;
 }
 
 export interface StaticAuditOutput {
@@ -163,6 +173,20 @@ export interface StaticAuditOutput {
     fail: number;
     warn: number;
     info: number;
+  };
+  pageSummary: {
+    pass: number;
+    fail: number;
+    warn: number;
+    info: number;
+  };
+  totalFindings: number;
+  returnedFindingCount: number;
+  nextOffset?: number;
+  resultFingerprint: string;
+  resultTruncation: {
+    characterLimitReached: boolean;
+    pageSize: number;
   };
   omittedFindingCount: number;
   omittedByStatus: {
@@ -200,21 +224,80 @@ export interface PlannedAcceptanceItem extends AcceptanceItem {
 
 export interface AcceptancePlan {
   task: string;
+  engineVersion: string | null;
+  risk: "low" | "medium" | "high";
   validationDepth: AcceptanceMethod;
   references: Array<{
     id: string;
     role: "workflow" | "primary" | "companion";
     contentHash: string;
   }>;
+  requestedCompanionReferences: string[] | null;
   versionWarnings: string[];
   acceptanceItems: PlannedAcceptanceItem[];
-  staticPrechecks?: StaticFinding[];
+  staticPrechecks?: StaticFinding[] | undefined;
+  preflight?: {
+    summary: StaticAuditOutput["summary"];
+    coverage: StaticAuditOutput["coverage"];
+    totalFindings: number;
+    returnedFindingCount: number;
+    omittedFindingCount: number;
+    nextOffset?: number | undefined;
+    resultTruncation: StaticAuditOutput["resultTruncation"];
+    resultFingerprint: string;
+    limitations: string[];
+  } | undefined;
   execution: {
     testsRun: false;
     godotInvoked: false;
     reason: string;
   };
   limitations: string[];
+}
+
+export type AcceptanceEvidenceStatus = "passed" | "failed" | "blocked" | "not_run";
+
+export interface AcceptanceEvidence {
+  itemId: string;
+  status: AcceptanceEvidenceStatus;
+  summary?: string | undefined;
+  evidence?: string | undefined;
+  command?: string | undefined;
+  exitCode?: number | undefined;
+  notes?: string | undefined;
+}
+
+export interface EvaluatedAcceptanceItem extends PlannedAcceptanceItem {
+  evidenceStatus: AcceptanceEvidenceStatus;
+  evidenceSufficient: boolean;
+  evidence: AcceptanceEvidence | null;
+}
+
+export interface AcceptanceEvaluation {
+  planFingerprint: string;
+  planCurrent: boolean;
+  overall: "complete" | "incomplete" | "failed" | "blocked";
+  counts: {
+    passed: number;
+    failed: number;
+    blocked: number;
+    not_run: number;
+    required: number;
+    conditional: number;
+    needs_review: number;
+  };
+  items: EvaluatedAcceptanceItem[];
+  unmetRequiredItemIds: string[];
+  unresolvedConditionalItemIds: string[];
+  missingEvidenceItemIds: string[];
+  unknownEvidenceItemIds: string[];
+  duplicateEvidenceItemIds: string[];
+  warnings: string[];
+  execution: {
+    testsRun: false;
+    godotInvoked: false;
+    reason: string;
+  };
 }
 
 export interface CodeTemplate {
