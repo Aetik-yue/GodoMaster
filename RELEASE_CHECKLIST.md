@@ -1,6 +1,6 @@
 # GodoMaster 发布检查清单
 
-本清单用于 2.3.0 及后续版本。准备阶段不创建 tag、不发布 Release、不提交或推送；只有维护者明确执行发布时，才进行下方标记为“发布时”的步骤。每项都应保留命令、退出码、日志或截图作为证据，不能把“未运行”记为“通过”。
+本清单用于 2.4.0 及后续版本。准备阶段不创建 tag、不发布 Release、不提交或推送；只有维护者明确执行发布时，才进行下方标记为“发布时”的步骤。每项都应保留命令、退出码、日志或截图作为证据，不能把“未运行”记为“通过”。
 
 ## 1. CI 与质量门禁
 
@@ -11,7 +11,7 @@
 - [ ] `bash tests/install.test.sh` 的全部离线安装器回归检查通过。
 - [ ] ShellCheck 对 `install.sh` 与 `tests/install.test.sh` 无新增告警。
 - [ ] 在 `mcp/` 中使用 `npm ci`，随后 `npm run typecheck`、`npm run build`、`npm test` 全部通过。
-- [ ] 测试明确覆盖工具成功/失败响应、稳定错误码、detect 安全边界、沙箱与 override、full/section 资源、静态检查 summary/omitted/coverage、索引快照刷新，以及 canonical 索引生命周期。
+- [ ] 测试明确覆盖工具成功/失败响应、稳定错误码、任务路由、验收证据评估、计划预检、detect 安全边界、沙箱/override/未配置根策略、full/section 资源、静态检查分页/筛选/指纹，以及 canonical 索引生命周期。
 - [ ] 所有面向用户的示例均为 GDScript-oriented；任何 Godot 引擎行为声明都附有实际验证版本，未验证的范围明确标注。
 
 ## 2. 版本与文档一致性
@@ -35,9 +35,10 @@
 - [ ] 在 `mcp/` 执行 `npm pack`，使用 `npm pack --json` 返回的真实文件名，在隔离目录安装生成的 `.tgz`，不要直接从开发工作树运行。
 - [ ] 对 packed 安装执行包内容 allowlist 与声明 bin 入口检查，确认 `dist/index.js`、模板和别名数据存在。
 - [ ] 用 MCP 客户端连接 packed 服务器，完成 stdio 握手，并验证全部工具、资源与 prompt 列表。
-- [ ] 对 packed 安装执行只读知识搜索、reference full/section 读取、项目检测、静态检查、验收计划、代码生成和索引刷新冒烟；确认没有项目文件被修改。
+- [ ] 对 packed 安装执行只读路由、知识搜索、reference full/section 读取、项目检测、静态检查分页、验收计划/预检、证据评估、代码生成和索引刷新冒烟；确认没有项目文件被修改。
 - [ ] 验证成功工具结果包含 `schemaVersion: 1`、符合声明 output schema 的 `structuredContent`，以及等价 JSON 文本。
-- [ ] 验证越界项目根、受保护路径和禁用 override 的行为符合文档；失败结果返回 `isError: true` 与稳定 `error.code`，不伪装为成功。
+- [ ] 验证越界项目根、受保护路径、未配置根默认拒绝、显式 opt-in 和禁用 override 的行为符合文档；失败结果返回 `isError: true` 与稳定 `error.code`，不伪装为成功。
+- [ ] 验证模板或别名数据缺失/损坏时启动或刷新失败，且刷新失败继续提供上一份完整快照。
 - [ ] 删除隔离目录与临时安装，确保开发工作树没有被测试改写。
 
 ## 4. Tag 与 Release notes（发布时）

@@ -70,7 +70,7 @@ Edit reference files directly under `.claude/skills/godomaster/references/`. Whe
 Before publishing, verify routing, versions, and channels:
 
 ```bash
-# Version matrix, lockfile, README tags, and CHANGELOG: all must report 2.3.0
+# Version matrix, lockfile, README tags, and CHANGELOG: all must report 2.4.0
 jq -r '.version' skill.json
 jq -r '.version' .claude-plugin/plugin.json
 jq -r '.metadata.version, .plugins[0].version' .claude-plugin/marketplace.json

@@ -7,11 +7,13 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import {
   acceptancePlanOutputSchema,
+  acceptanceEvaluationOutputSchema,
   catalogOutputSchema,
   generatedCodeOutputSchema,
   godotDetectionOutputSchema,
   indexRefreshOutputSchema,
   referenceOutputSchema,
+  routeTaskOutputSchema,
   searchOutputSchema,
   staticAuditOutputSchema,
   versionInfoOutputSchema,
@@ -25,8 +27,12 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
   const projectRoot = await mkdtemp(join(tmpdir(), "godomaster-output-contract-"));
   await writeFile(join(projectRoot, "project.godot"), 'config_version=5\n\n[application]\nrun/main_scene="res://main.tscn"\n');
   await writeFile(join(projectRoot, "main.tscn"), '[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n');
+  await writeFile(
+    join(projectRoot, "player.gd"),
+    Array.from({ length: 105 }, (_, index) => `preload("res://missing_${index}.tscn")`).join("\n"),
+  );
 
-  const client = new Client({ name: "godomaster-output-contract", version: "2.3.0" });
+  const client = new Client({ name: "godomaster-output-contract", version: "2.4.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -47,6 +53,7 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
 
     const cases = [
       { name: "godomaster_catalog", args: {}, schema: catalogOutputSchema },
+      { name: "godomaster_route_task", args: { task: "Save/load JSON migration" }, schema: routeTaskOutputSchema },
       { name: "godomaster_search_knowledge", args: { query: "存档", limit: 3 }, schema: searchOutputSchema },
       { name: "godomaster_get_reference", args: { referenceId: "14-godot-file-io", part: "checklist" }, schema: referenceOutputSchema },
       { name: "godomaster_get_version_info", args: { engineVersion: "4.4.1-stable" }, schema: versionInfoOutputSchema },
@@ -77,6 +84,36 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
       assert.deepEqual(JSON.parse(textContent.text), result.structuredContent);
       item.schema.parse(result.structuredContent);
     }
+
+    const planResult = await client.callTool({
+      name: "godomaster_plan_acceptance",
+      arguments: {
+        task: "Verify save migration",
+        primaryReference: "14-godot-file-io",
+        companionReferences: ["17-godot-testing"],
+        engineVersion: "4.4",
+        projectRoot,
+      },
+    });
+    const plan = planResult.structuredContent as Record<string, any>;
+    assert.ok(plan.preflight);
+    assert.ok(plan.preflight.totalFindings > 100);
+    assert.ok(plan.preflight.returnedFindingCount <= 100);
+    assert.ok(plan.preflight.omittedFindingCount > 0);
+    assert.ok(Array.isArray(plan.staticPrechecks));
+    const evaluation = await client.callTool({
+      name: "godomaster_evaluate_acceptance",
+      arguments: {
+        plan,
+        evidence: (plan.acceptanceItems as Array<{ id: string }>).map((item) => ({
+          itemId: item.id,
+          status: "passed",
+          summary: "Output contract fixture evidence.",
+        })),
+      },
+    });
+    assert.notEqual(evaluation.isError, true);
+    acceptanceEvaluationOutputSchema.parse(evaluation.structuredContent);
   } finally {
     await client.close();
     await rm(projectRoot, { recursive: true, force: true });

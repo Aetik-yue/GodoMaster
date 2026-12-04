@@ -6,6 +6,7 @@ export type GodoMasterErrorCode =
   | "NOT_FOUND"
   | "IO_ERROR"
   | "PROJECT_ROOT_REQUIRED"
+  | "PROJECT_ROOT_NOT_ALLOWED"
   | "INTERNAL_ERROR";
 
 export interface GodoMasterErrorOptions {

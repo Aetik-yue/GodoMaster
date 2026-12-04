@@ -56,14 +56,14 @@
 固定到当前发布 tag：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
-  | bash -s -- --ref v2.3.0
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install.sh \
+  | bash -s -- --ref v2.4.0
 ```
 
 固定到完整 commit SHA：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install.sh \
   | bash -s -- --ref <full-commit-sha>
 ```
 
@@ -79,12 +79,12 @@ curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install
 
 ```bash
 # 只检查固定 tag 的安装状态
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
-  | bash -s -- --ref v2.3.0 --check
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install.sh \
+  | bash -s -- --ref v2.4.0 --check
 
 # 强制重新安装固定 tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
-  | bash -s -- --ref v2.3.0 --force
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install.sh \
+  | bash -s -- --ref v2.4.0 --force
 ```
 
 ### 手动复制
@@ -189,6 +189,7 @@ npm run build
 - `env.GODOMASTER_SKILL_ROOT` 指向 canonical skill 目录 `.../GodoMaster/.claude/skills/godomaster`。
 - 可选 `env.GODOMASTER_GODOT_PATH` 显式指定 Godot 可执行文件的绝对路径；示例使用占位路径，不需要时请删除该键。路径必须解析为项目外的常规文件；探测仅使用固定 `--version` 参数，不加载项目。
 - 可选 `env.GODOMASTER_PROJECT_ROOT` 固定默认项目根目录，并作为静态检查的沙箱边界；显式 `projectRoot` 默认不得越界。
+- 未配置项目根时，显式 `projectRoot` 默认被拒绝；只有确需未配置边界模式时才设置 `env.GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT=1`。
 - 如需允许越界，必须显式设置 `env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`，默认关闭。
 
 仓库不提供实际的 `.mcp.json`，也不会自动启用 MCP。完整配置、安全边界与排障说明见 [mcp/README.md](mcp/README.md)。
@@ -198,16 +199,18 @@ npm run build
 | 工具 | 作用 |
 |------|------|
 | `godomaster_catalog` | 列出参考、路由、能力、模板与索引统计 |
+| `godomaster_route_task` | 按任务排序 canonical 路由，并给出验收计划建议 |
 | `godomaster_search_knowledge` | 在 canonical 参考中做确定性关键词搜索 |
 | `godomaster_get_reference` | 读取参考概览、章节、清单或全文 |
 | `godomaster_get_version_info` | 查询版本、Godot 版本门禁与验证证据 |
 | `godomaster_detect_godot` | 只读检测项目配置与版本上下文，不启动 Godot 项目 |
 | `godomaster_inspect_project_static` | 对 Godot 项目执行只读静态检查 |
-| `godomaster_plan_acceptance` | 基于 canonical 清单生成验收计划 |
+| `godomaster_plan_acceptance` | 基于 canonical 清单生成验收计划，可附项目静态预检 |
+| `godomaster_evaluate_acceptance` | 评估用户提供的验收证据，不执行命令或 Godot |
 | `godomaster_generate_code` | 返回带来源与约束的代码模板，不写文件 |
 | `godomaster_refresh_index` | 原子刷新内存中的 canonical 索引，不写文件 |
 
-MCP 提供 catalog、version、version-gates、reference、full-reference、section-reference、checklist resources，以及 intake、implement-with-evidence、review-change、acceptance-report prompts。`godomaster_get_reference` 支持 `overview`、`checklist`、`section`、`full`；静态检查结果优先读取 `coverage`，重复的 `stats` 字段已弃用但保留兼容。静态检查的 `summary` 与 `omittedByStatus` 在截断前计算，严重失败不会因结果上限被静默隐藏。所有成功工具响应承诺包含 `schemaVersion: 1`、符合声明 output schema 的 `structuredContent`，以及等价 JSON 文本；失败响应返回 `isError: true` 和稳定错误码。代码模板以 GDScript 为主；索引、模板与别名使用同一快照，canonical 内容变化后调用 `godomaster_refresh_index` 原子刷新。静态检查与 detect 都是只读预检，不能替代 Godot 解析、导入、运行、测试或导出验证。
+MCP 提供 catalog、version、version-gates、reference、full-reference、section-reference、checklist resources，以及 intake、implement-with-evidence、review-change、acceptance-report prompts。`godomaster_get_reference` 支持 `overview`、`checklist`、`section`、`full`；静态检查支持 `offset`、`limit`、状态/规则/文件/置信度筛选，并通过 `nextOffset` 与 `resultFingerprint` 支持继续读取和页间一致性检查。静态检查的 `summary` 与 `omittedByStatus` 在截断前计算，严重失败不会因结果上限被静默隐藏。所有成功工具响应承诺包含 `schemaVersion: 1`、符合声明 output schema 的 `structuredContent`，以及等价 JSON 文本；失败响应返回 `isError: true` 和稳定错误码。代码模板以 GDScript 为主；索引、模板与别名使用同一快照，canonical 内容变化后调用 `godomaster_refresh_index` 原子刷新。验收计划可附静态预检，验收评估只整理用户证据，不执行测试。静态检查与 detect 都是只读预检，不能替代 Godot 解析、导入、运行、测试或导出验证。
 
 ## 测试
 

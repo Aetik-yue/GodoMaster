@@ -4,6 +4,7 @@ import type {
   PlannedAcceptanceItem,
   ReferenceDoc,
   SkillIndex,
+  StaticFinding,
 } from "../types.js";
 import { findReference } from "./get-reference.js";
 import { compareGodotVersions, normalizeGodotVersion } from "./versions.js";
@@ -15,6 +16,8 @@ export interface PlanAcceptanceInput {
   engineVersion?: string | undefined;
   risk?: "low" | "medium" | "high" | undefined;
   validationDepth?: AcceptanceMethod | undefined;
+  staticPrechecks?: StaticFinding[] | undefined;
+  preflight?: AcceptancePlan["preflight"] | undefined;
 }
 
 const VALIDATION_DEPTHS: AcceptanceMethod[] = [
@@ -177,14 +180,19 @@ export function planAcceptance(
 
   return {
     task,
+    engineVersion: input.engineVersion ?? null,
+    risk,
     validationDepth,
     references: selected.map(({ reference, role }) => ({
       id: reference.id,
       role,
       contentHash: reference.contentHash,
     })),
+    requestedCompanionReferences: input.companionReferences ? [...input.companionReferences] : null,
     versionWarnings: warnings,
     acceptanceItems,
+    ...(input.staticPrechecks ? { staticPrechecks: input.staticPrechecks.map((finding) => ({ ...finding })) } : {}),
+    ...(input.preflight ? { preflight: { ...input.preflight, summary: { ...input.preflight.summary }, coverage: { ...input.preflight.coverage }, limitations: [...input.preflight.limitations] } } : {}),
     execution: {
       testsRun: false,
       godotInvoked: false,

@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { ServerConfig } from "./config.js";
 import { resolveProjectRoot } from "./config.js";
 import { IndexStore } from "./index-store.js";
+import { routeTask } from "./index/route-task.js";
+import { evaluateAcceptance } from "./index/evaluate-acceptance.js";
 import { errorPayload, GodoMasterError } from "./errors.js";
 import { catalog } from "./tools/catalog.js";
 import { searchKnowledge } from "./tools/search-knowledge.js";
@@ -15,8 +17,12 @@ import { detectGodot } from "./godot/detect-context.js";
 import { registerResources } from "./resources/register-resources.js";
 import {
   acceptancePlanOutputSchema,
+  acceptancePlanInputSchema,
+  acceptanceEvaluationOutputSchema,
+  acceptanceEvidenceSchema,
   catalogOutputSchema,
   indexRefreshOutputSchema,
+  routeTaskOutputSchema,
   generatedCodeOutputSchema,
   godotDetectionOutputSchema,
   referenceOutputSchema,
@@ -109,6 +115,22 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
   );
 
   server.registerTool(
+    "godomaster_route_task",
+    {
+      title: "Route GodoMaster Task",
+      description: "Rank canonical GodoMaster routes for a task and return a ready-to-use acceptance-plan input. Routing is deterministic guidance, not proof of project correctness.",
+      inputSchema: z.object({
+        task: z.string().min(3).max(300),
+        limit: z.number().int().min(1).max(10).optional(),
+        engineVersion: z.string().min(1).max(80).optional(),
+      }),
+      outputSchema: routeTaskOutputSchema,
+      annotations: readOnlyAnnotations,
+    },
+    (input) => guarded(() => routeTask(indexStore.get(), input)),
+  );
+
+  server.registerTool(
     "godomaster_search_knowledge",
     {
       title: "Search GodoMaster Knowledge",
@@ -191,13 +213,20 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
       inputSchema: z.object({
         projectRoot: z.string().min(1).optional(),
         engineVersion: z.string().min(1).max(80).optional(),
+        offset: z.number().int().min(0).optional(),
+        limit: z.number().int().min(1).max(500).optional(),
+        status: z.enum(["pass", "fail", "warn", "info"]).optional(),
+        ruleId: z.string().min(1).max(160).optional(),
+        file: z.string().min(1).max(500).optional(),
+        confidence: z.enum(["definite", "documented", "heuristic"]).optional(),
+        includePasses: z.boolean().optional(),
       }),
       outputSchema: staticAuditOutputSchema,
       annotations: readOnlyAnnotations,
     },
     (input) => guarded(async () => {
       const projectRoot = resolveProjectRoot(input.projectRoot, config);
-      return inspectProjectStatic(projectRoot, indexStore.get(), input.engineVersion);
+      return inspectProjectStatic(projectRoot, indexStore.get(), input.engineVersion, input);
     }),
   );
 
@@ -211,13 +240,52 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
         primaryReference: z.string().min(1).max(120),
         companionReferences: z.array(z.string()).max(2).optional(),
         engineVersion: z.string().min(1).max(80).optional(),
+        projectRoot: z.string().min(1).optional(),
         risk: z.enum(["low", "medium", "high"]).optional(),
         validationDepth: z.enum(["document_review", "static_check", "parser", "unit", "scene", "runtime", "visual", "export", "performance"]).optional(),
       }),
       outputSchema: acceptancePlanOutputSchema,
       annotations: readOnlyAnnotations,
     },
-    (input) => guarded(() => planAcceptance(indexStore.get(), input)),
+    (input) => guarded(async () => {
+      const { projectRoot: explicitRoot, ...planInput } = input;
+      if (!explicitRoot) return planAcceptance(indexStore.get(), planInput);
+      const projectRoot = resolveProjectRoot(explicitRoot, config);
+      const audit = await inspectProjectStatic(projectRoot, indexStore.get(), input.engineVersion, {
+        includePasses: false,
+        limit: 100,
+      });
+      return planAcceptance(indexStore.get(), {
+        ...planInput,
+        staticPrechecks: audit.findings,
+        preflight: {
+          summary: audit.summary,
+          coverage: audit.coverage,
+          totalFindings: audit.totalFindings,
+          returnedFindingCount: audit.returnedFindingCount,
+          omittedFindingCount: audit.omittedFindingCount,
+          ...(audit.nextOffset !== undefined ? { nextOffset: audit.nextOffset } : {}),
+          resultTruncation: audit.resultTruncation,
+          resultFingerprint: audit.resultFingerprint,
+          limitations: audit.limitations,
+        },
+      });
+    }),
+  );
+
+  server.registerTool(
+    "godomaster_evaluate_acceptance",
+    {
+      title: "Evaluate GodoMaster Acceptance Evidence",
+      description: "Evaluate user-supplied evidence against an acceptance plan without running commands or Godot. Returns deterministic completion, failure, blocking, and missing-evidence states.",
+      inputSchema: z.object({
+        plan: acceptancePlanInputSchema,
+        evidence: z.array(acceptanceEvidenceSchema).max(500),
+      }),
+      outputSchema: acceptanceEvaluationOutputSchema,
+      annotations: readOnlyAnnotations,
+    },
+    (input) => guarded(() => evaluateAcceptance(indexStore.get(), input)),
   );
 
   server.registerTool(

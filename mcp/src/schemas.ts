@@ -156,6 +156,30 @@ export const catalogOutputSchema = z.object({
   warnings: stringArray,
 });
 
+export const routeTaskOutputSchema = z.object({
+  schemaVersion,
+  task: z.string(),
+  normalizedEngineVersion: z.string().nullable(),
+  expandedTerms: stringArray,
+  candidates: z.array(z.object({
+    route: routeSchema,
+    score: z.number().int(),
+    confidence: z.enum(["high", "medium", "low"]),
+    matchedTerms: stringArray,
+    rationale: z.string(),
+    source: z.string(),
+    primary: z.object({ id: z.string(), title: z.string(), path: z.string() }),
+    companions: z.array(z.object({ id: z.string(), title: z.string(), path: z.string() })),
+  })),
+  suggestedPlanInput: z.object({
+    task: z.string(),
+    primaryReference: z.string(),
+    companionReferences: stringArray,
+    engineVersion: z.string().optional(),
+  }).optional(),
+  warnings: stringArray,
+});
+
 export const searchOutputSchema = z.object({
   schemaVersion,
   query: z.string(),
@@ -244,6 +268,20 @@ export const staticAuditOutputSchema = z.object({
     warn: z.number().int(),
     info: z.number().int(),
   }),
+  pageSummary: z.object({
+    pass: z.number().int(),
+    fail: z.number().int(),
+    warn: z.number().int(),
+    info: z.number().int(),
+  }),
+  totalFindings: z.number().int(),
+  returnedFindingCount: z.number().int(),
+  nextOffset: z.number().int().optional(),
+  resultFingerprint: z.string(),
+  resultTruncation: z.object({
+    characterLimitReached: z.boolean(),
+    pageSize: z.number().int(),
+  }),
   omittedFindingCount: z.number().int(),
   omittedByStatus: z.object({
     pass: z.number().int(),
@@ -273,12 +311,15 @@ export const staticAuditOutputSchema = z.object({
 export const acceptancePlanOutputSchema = z.object({
   schemaVersion,
   task: z.string(),
+  engineVersion: z.string().nullable(),
+  risk: z.enum(["low", "medium", "high"]),
   validationDepth: acceptanceMethod,
   references: z.array(z.object({
     id: z.string(),
     role: z.enum(["workflow", "primary", "companion"]),
     contentHash: z.string(),
   })),
+  requestedCompanionReferences: stringArray.nullable(),
   versionWarnings: stringArray,
   acceptanceItems: z.array(acceptanceItemSchema.extend({
     source: z.string(),
@@ -288,12 +329,87 @@ export const acceptancePlanOutputSchema = z.object({
     plannedOrder: z.number().int(),
   })),
   staticPrechecks: z.array(staticFindingSchema).optional(),
+  preflight: z.object({
+    summary: z.object({
+      pass: z.number().int(),
+      fail: z.number().int(),
+      warn: z.number().int(),
+      info: z.number().int(),
+    }),
+    coverage: z.object({
+      filesScanned: z.number().int(),
+      filesSkipped: z.number().int(),
+      truncated: z.boolean(),
+      resultLimitReached: z.boolean(),
+    }),
+    resultFingerprint: z.string(),
+    totalFindings: z.number().int(),
+    returnedFindingCount: z.number().int(),
+    omittedFindingCount: z.number().int(),
+    nextOffset: z.number().int().optional(),
+    resultTruncation: z.object({
+      characterLimitReached: z.boolean(),
+      pageSize: z.number().int(),
+    }),
+    limitations: stringArray,
+  }).optional(),
   execution: z.object({
     testsRun: z.literal(false),
     godotInvoked: z.literal(false),
     reason: z.string(),
   }),
   limitations: stringArray,
+});
+
+export const acceptancePlanInputSchema = acceptancePlanOutputSchema
+  .omit({ schemaVersion: true })
+  .extend({ schemaVersion: schemaVersion.optional() });
+
+export const acceptanceEvidenceSchema = z.object({
+  itemId: z.string().min(1).max(200),
+  status: z.enum(["passed", "failed", "blocked", "not_run"]),
+  summary: z.string().max(2_000).optional(),
+  evidence: z.string().max(8_000).optional(),
+  command: z.string().max(4_000).optional(),
+  exitCode: z.number().int().optional(),
+  notes: z.string().max(4_000).optional(),
+});
+
+export const acceptanceEvaluationOutputSchema = z.object({
+  schemaVersion,
+  planFingerprint: z.string(),
+  planCurrent: z.boolean(),
+  overall: z.enum(["complete", "incomplete", "failed", "blocked"]),
+  counts: z.object({
+    passed: z.number().int(),
+    failed: z.number().int(),
+    blocked: z.number().int(),
+    not_run: z.number().int(),
+    required: z.number().int(),
+    conditional: z.number().int(),
+    needs_review: z.number().int(),
+  }),
+  items: z.array(acceptanceItemSchema.extend({
+    source: z.string(),
+    applicability: z.enum(["required", "conditional", "needs_review"]),
+    status: z.literal("pending"),
+    requiredForValidationDepth: acceptanceMethod,
+    plannedOrder: z.number().int(),
+    evidenceStatus: z.enum(["passed", "failed", "blocked", "not_run"]),
+    evidenceSufficient: z.boolean(),
+    evidence: acceptanceEvidenceSchema.nullable(),
+  })),
+  unmetRequiredItemIds: stringArray,
+  unresolvedConditionalItemIds: stringArray,
+  missingEvidenceItemIds: stringArray,
+  unknownEvidenceItemIds: stringArray,
+  duplicateEvidenceItemIds: stringArray,
+  warnings: stringArray,
+  execution: z.object({
+    testsRun: z.literal(false),
+    godotInvoked: z.literal(false),
+    reason: z.string(),
+  }),
 });
 
 const generatedCodeSourceSchema = z.object({

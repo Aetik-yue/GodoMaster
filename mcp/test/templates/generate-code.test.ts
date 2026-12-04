@@ -310,7 +310,7 @@ test("template and alias caches refresh when file fingerprints change", async ()
   }
 });
 
-test("indexHash covers templates and aliases and warns when they cannot be included", async () => {
+test("indexHash covers templates and aliases and fails closed when required data is invalid", async () => {
   const directory = await mkdtemp(join(tmpdir(), "godomaster index hash "));
   try {
     const templatePath = join(directory, "templates.json");
@@ -353,9 +353,7 @@ test("indexHash covers templates and aliases and warns when they cannot be inclu
 
     await writeFile(templatePath, "not json");
     await writeFile(aliasPath, "not json");
-    const excluded = await buildIndex(skillRoot, options);
-    assert.ok(excluded.warnings.some((warning) => warning.includes("indexHash excludes templates")));
-    assert.ok(excluded.warnings.some((warning) => warning.includes("indexHash excludes search aliases")));
+    await assert.rejects(() => buildIndex(skillRoot, options), /Required code templates could not be loaded/);
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

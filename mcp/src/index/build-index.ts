@@ -29,6 +29,7 @@ import {
 } from "./markdown.js";
 import { normalizeGodotVersion, parseDocumentationRange } from "./versions.js";
 import { fingerprintSkillSources } from "./source-fingerprint.js";
+import { GodoMasterError } from "../errors.js";
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -728,22 +729,26 @@ export async function buildIndex(
     (total, reference) => total + uniqueCodeBlocks(reference).length,
     0,
   );
-  let templates: ReturnType<typeof listReviewedCodeTemplates> | null = null;
-  let aliases: ReturnType<typeof loadSearchAliases> | null = null;
+  let templates: ReturnType<typeof listReviewedCodeTemplates>;
   try {
     templates = options.templateUrl ? listReviewedCodeTemplates(options.templateUrl) : listReviewedCodeTemplates();
   } catch (error) {
-    warnings.push(`indexHash excludes templates because they could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+    throw new GodoMasterError(`Required code templates could not be loaded: ${error instanceof Error ? error.message : String(error)}`, {
+      code: "INTERNAL_ERROR",
+      cause: error,
+    });
   }
+  let aliases: ReturnType<typeof loadSearchAliases>;
   try {
     aliases = options.aliasesUrl ? loadSearchAliases(options.aliasesUrl) : loadSearchAliases();
   } catch (error) {
-    warnings.push(`indexHash excludes search aliases because they could not be loaded: ${error instanceof Error ? error.message : String(error)}`);
+    throw new GodoMasterError(`Required search aliases could not be loaded: ${error instanceof Error ? error.message : String(error)}`, {
+      code: "INTERNAL_ERROR",
+      cause: error,
+    });
   }
 
   const indexHash = computeIndexHash({ release, references, routes, capabilities }, templates, aliases);
-  const snapshotTemplates = templates ?? [];
-  const snapshotAliases = aliases ?? { version: 1, aliases: {} };
   const freshness = await fingerprintSkillSources(root, options);
 
   return {
@@ -751,8 +756,8 @@ export async function buildIndex(
     references,
     routes,
     capabilities,
-    templates: snapshotTemplates,
-    searchAliases: snapshotAliases,
+    templates,
+    searchAliases: aliases,
     freshness: {
       builtAt: new Date().toISOString(),
       sourceFileCount: freshness.fileCount,

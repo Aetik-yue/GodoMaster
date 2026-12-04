@@ -72,6 +72,7 @@ async function main() {
     "CLAUDE_PLUGIN_ROOT",
   ]) delete env[key];
   env.GODOMASTER_SKILL_ROOT = skillDir;
+  env.GODOMASTER_PROJECT_ROOT = projectRoot;
 
   const child = spawn(process.execPath, [serverEntry], {
     cwd: unrelatedRoot,
@@ -160,16 +161,18 @@ async function main() {
     const names = tools.tools.map((tool) => tool.name);
     for (const expected of [
       "godomaster_catalog",
+      "godomaster_route_task",
       "godomaster_search_knowledge",
       "godomaster_get_reference",
       "godomaster_get_version_info",
       "godomaster_detect_godot",
       "godomaster_inspect_project_static",
       "godomaster_plan_acceptance",
+      "godomaster_evaluate_acceptance",
       "godomaster_generate_code",
       "godomaster_refresh_index",
     ]) assert.ok(names.includes(expected), `Missing tool: ${expected}`);
-    assert.equal(names.length, 9);
+    assert.equal(names.length, 11);
 
     const catalog = structured(await request("tools/call", {
       name: "godomaster_catalog",
@@ -189,6 +192,13 @@ async function main() {
     assert.equal(version.release.version, packageJson.version);
     assert.equal(catalog.freshness.stale, false);
 
+    const route = structured(await request("tools/call", {
+      name: "godomaster_route_task",
+      arguments: { task: "Save/load JSON migration", engineVersion: "4.4" },
+    }));
+    assert.equal(route.candidates[0].route.primary, "14-godot-file-io");
+    assert.equal(route.suggestedPlanInput.primaryReference, "14-godot-file-io");
+
     const search = structured(await request("tools/call", {
       name: "godomaster_search_knowledge",
       arguments: { query: "存档", limit: 3 },
@@ -197,11 +207,13 @@ async function main() {
 
     const audit = structured(await request("tools/call", {
       name: "godomaster_inspect_project_static",
-      arguments: { projectRoot, engineVersion: "4.4" },
+      arguments: { projectRoot, engineVersion: "4.4", limit: 20, includePasses: false },
     }));
     assert.equal(audit.execution.godotInvoked, false);
     assert.equal(audit.summary.fail, 0);
     assert.equal(audit.omittedFindingCount, 0);
+    assert.equal(audit.returnedFindingCount, audit.findings.length);
+    assert.match(audit.resultFingerprint, /^[a-f0-9]{64}$/);
 
     const acceptance = structured(await request("tools/call", {
       name: "godomaster_plan_acceptance",
@@ -210,11 +222,27 @@ async function main() {
         primaryReference: "14-godot-file-io",
         companionReferences: ["17-godot-testing"],
         engineVersion: "4.4",
+        projectRoot,
         validationDepth: "unit",
       },
     }));
     assert.ok(acceptance.acceptanceItems.length > 0);
     assert.ok(acceptance.acceptanceItems.every((item) => item.status === "pending"));
+    assert.ok(acceptance.preflight);
+
+    const evaluation = structured(await request("tools/call", {
+      name: "godomaster_evaluate_acceptance",
+      arguments: {
+        plan: acceptance,
+        evidence: acceptance.acceptanceItems.map((item) => ({
+          itemId: item.id,
+          status: "passed",
+          summary: "Packed smoke evidence.",
+        })),
+      },
+    }));
+    assert.equal(evaluation.overall, "complete");
+    assert.equal(evaluation.execution.testsRun, false);
 
     const generated = structured(await request("tools/call", {
       name: "godomaster_generate_code",

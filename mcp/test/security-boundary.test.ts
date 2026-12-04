@@ -11,7 +11,7 @@ const skillRoot = join(repoRoot, ".claude", "skills", "godomaster");
 const serverEntry = join(repoRoot, "mcp", "dist", "index.js");
 
 async function connect(env: Record<string, string>) {
-  const client = new Client({ name: "godomaster-security-boundary", version: "2.3.0" });
+  const client = new Client({ name: "godomaster-security-boundary", version: "2.4.0" });
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -66,6 +66,30 @@ test("stdio enforces project-root containment and protected roots without poison
   } finally {
     await client.close();
     await rm(sandbox, { recursive: true, force: true });
+  }
+});
+
+test("stdio rejects unconfigured project roots unless the user explicitly opts in", { timeout: 30_000 }, async () => {
+  const root = await mkdtemp(join(tmpdir(), "godomaster-security-unconfigured-"));
+  await writeFile(join(root, "project.godot"), "config_version=5\n");
+  try {
+    const deniedClient = await connect({});
+    try {
+      const denied = await deniedClient.callTool({ name: "godomaster_inspect_project_static", arguments: { projectRoot: root } });
+      assert.equal(errorCode(denied), "PROJECT_ROOT_NOT_ALLOWED");
+    } finally {
+      await deniedClient.close();
+    }
+
+    const allowedClient = await connect({ GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT: "1" });
+    try {
+      const allowed = await allowedClient.callTool({ name: "godomaster_inspect_project_static", arguments: { projectRoot: root } });
+      assert.notEqual(allowed.isError, true);
+    } finally {
+      await allowedClient.close();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });
 
