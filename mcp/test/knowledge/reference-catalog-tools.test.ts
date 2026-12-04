@@ -17,8 +17,8 @@ test("catalog filters domains and optionally includes section metadata", async (
   assert.equal(all.references.length, 4);
   assert.equal(all.references[0]?.sections, undefined);
   assert.ok(Array.isArray(all.capabilities));
-  assert.equal(all.templates.length, 6);
-  assert.equal(all.stats.templateCount, 6);
+  assert.ok(all.templates.length >= 6);
+  assert.equal(all.stats.templateCount, all.templates.length);
   const physics = catalog(index, { domain: "physics", includeSections: true });
   assert.equal(physics.domain, "physics");
   assert.deepEqual(physics.references.map((reference) => reference.id), ["07-godot-physics"]);

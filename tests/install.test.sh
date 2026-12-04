@@ -70,6 +70,9 @@ Read [workflow](references/00-workflow.md) first.
 EOF
 printf '# Workflow\n' > "${SKILL_DIR}/references/00-workflow.md"
 printf '# Routing\n' > "${SKILL_DIR}/references/01-routing.md"
+cat > "${SKILL_DIR}/lifecycle.json" <<'EOF'
+{"schemaVersion":1,"stages":[{"id":"foundation","order":0,"name":{"en":"Foundation","zh":"基础"},"description":{"en":"Fixture","zh":"测试"},"entryEvidence":"Fixture","exitEvidence":"Fixture","referenceIds":["00-workflow","01-routing"]}]}
+EOF
 printf '# GodoMaster\n' > "${FIXTURE}/README.md"
 printf '# GodoMaster (English)\n' > "${FIXTURE}/README.en.md"
 cp "${ROOT}/icon.png" "${FIXTURE}/icon.png"
@@ -103,6 +106,7 @@ expect_status 2 'remote install requires an explicit ref' run_standalone
 
 run_install
 [[ -f "${TARGET}/SKILL.md" ]] || fail 'first install did not copy SKILL.md'
+[[ -f "${TARGET}/lifecycle.json" ]] || fail 'first install did not copy lifecycle.json'
 [[ -f "${TARGET}/references/00-workflow.md" ]] || fail 'first install did not copy workflow reference'
 [[ -f "${TARGET}/references/01-routing.md" ]] || fail 'first install did not copy routing reference'
 [[ -f "${TARGET}/icon.png" ]] || fail 'first install did not copy icon.png'

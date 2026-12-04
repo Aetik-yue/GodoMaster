@@ -21,7 +21,7 @@ function toolError(result: Awaited<ReturnType<Client["callTool"]>>): string {
 }
 
 test("MCP consumer contract exposes stable tools, prompts, resources, and errors", { timeout: 30_000 }, async () => {
-  const client = new Client({ name: "godomaster-contract", version: "2.4.0" });
+  const client = new Client({ name: "godomaster-contract", version: "2.5.0" });
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -52,9 +52,33 @@ test("MCP consumer contract exposes stable tools, prompts, resources, and errors
       assert.ok(tool.outputSchema);
     }
     const searchSchema = listed.tools.find((tool) => tool.name === "godomaster_search_knowledge")?.inputSchema;
-    const searchProperties = searchSchema?.properties as Record<string, { minLength?: number; maximum?: number }> | undefined;
+    const searchProperties = searchSchema?.properties as Record<string, { minLength?: number; maximum?: number; maxItems?: number }> | undefined;
     assert.equal(searchProperties?.query?.minLength, 2);
     assert.equal(searchProperties?.limit?.maximum, 20);
+    assert.equal(searchProperties?.referenceIds?.maxItems, 64);
+
+    const catalogResult = await client.callTool({ name: "godomaster_catalog", arguments: {} });
+    assert.notEqual(catalogResult.isError, true);
+    const catalogData = catalogResult.structuredContent as {
+      references: Array<{ id: string; lifecycleStage: string }>;
+      lifecycle: Array<{ id: string; referenceIds: string[] }>;
+    };
+    assert.equal(catalogData.lifecycle.length, 8);
+    assert.equal(catalogData.references.length, 33);
+    assert.ok(catalogData.references.every((reference) => reference.lifecycleStage));
+    const allReferenceIds = catalogData.references.map((reference) => reference.id);
+    const allSearch = await client.callTool({
+      name: "godomaster_search_knowledge",
+      arguments: { query: "game", referenceIds: allReferenceIds, limit: 20 },
+    });
+    assert.notEqual(allSearch.isError, true);
+
+    const lifecycleResource = await client.readResource({ uri: "godomaster://lifecycle" });
+    const lifecycleContent = lifecycleResource.contents[0];
+    assert.ok(lifecycleContent && "text" in lifecycleContent);
+    const lifecycleData = JSON.parse(lifecycleContent.text) as { schemaVersion: number; stages: unknown[] };
+    assert.equal(lifecycleData.schemaVersion, 1);
+    assert.equal(lifecycleData.stages.length, 8);
 
     const templates = await client.listResourceTemplates();
     assert.ok(templates.resourceTemplates.some((template) => template.uriTemplate === "godomaster://reference/{id}/section/{sectionId}"));

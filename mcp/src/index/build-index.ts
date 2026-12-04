@@ -9,6 +9,7 @@ import type {
   AcceptanceMethod,
   Capability,
   CodeBlock,
+  LifecycleStage,
   ReferenceDoc,
   ReleaseInfo,
   RouteInfo,
@@ -45,10 +46,11 @@ interface ReleaseSource extends SourceText {
 export interface BuildIndexOptions {
   templateUrl?: URL;
   aliasesUrl?: URL;
+  requireLifecycle?: boolean;
 }
 
 export const INDEX_HASH_COVERAGE =
-  "release, references, routes, capabilities, templates, and search aliases";
+  "release, lifecycle, references, routes, capabilities, templates, and search aliases";
 
 interface RawRouteRow {
   task: string;
@@ -78,6 +80,91 @@ async function readOptional(
   } catch {
     return null;
   }
+}
+
+async function parseLifecycle(
+  skillRoot: string,
+  references: ReferenceDoc[],
+  warnings: string[],
+  required: boolean,
+): Promise<LifecycleStage[]> {
+  let source: SourceText | null;
+  try {
+    source = await readSource(skillRoot, "lifecycle.json");
+  } catch (error) {
+    if (required) {
+      throw new GodoMasterError(`Required lifecycle manifest could not be loaded: ${error instanceof Error ? error.message : String(error)}`, {
+        code: "INTERNAL_ERROR",
+        cause: error,
+      });
+    }
+    warnings.push("lifecycle.json is missing; lifecycle metadata is unavailable for this fixture.");
+    return [];
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(source.content);
+  } catch (error) {
+    throw new GodoMasterError("lifecycle.json contains invalid JSON.", { code: "INTERNAL_ERROR", cause: error });
+  }
+  if (typeof parsed !== "object" || parsed === null) {
+    throw new GodoMasterError("lifecycle.json must contain an object.", { code: "INTERNAL_ERROR" });
+  }
+  const candidate = parsed as { schemaVersion?: unknown; stages?: unknown };
+  if (candidate.schemaVersion !== 1 || !Array.isArray(candidate.stages) || candidate.stages.length === 0) {
+    throw new GodoMasterError("lifecycle.json has an unsupported or invalid schema.", { code: "INTERNAL_ERROR" });
+  }
+
+  const stages: LifecycleStage[] = [];
+  const ids = new Set<string>();
+  const orders = new Set<number>();
+  const assigned = new Map<string, string>();
+  for (const entry of candidate.stages) {
+    if (
+      typeof entry !== "object" || entry === null ||
+      typeof entry.id !== "string" || !entry.id.trim() || ids.has(entry.id) ||
+      typeof entry.order !== "number" || !Number.isInteger(entry.order) || orders.has(entry.order) ||
+      typeof entry.name !== "object" || entry.name === null || typeof entry.name.en !== "string" || typeof entry.name.zh !== "string" ||
+      typeof entry.description !== "object" || entry.description === null || typeof entry.description.en !== "string" || typeof entry.description.zh !== "string" ||
+      typeof entry.entryEvidence !== "string" || typeof entry.exitEvidence !== "string" ||
+      !Array.isArray(entry.referenceIds) || !entry.referenceIds.every((id: unknown) => typeof id === "string" && id.length > 0)
+    ) {
+      throw new GodoMasterError("lifecycle.json contains an invalid stage.", { code: "INTERNAL_ERROR" });
+    }
+    ids.add(entry.id);
+    orders.add(entry.order);
+    for (const referenceId of entry.referenceIds as string[]) {
+      if (assigned.has(referenceId)) {
+        throw new GodoMasterError(`lifecycle.json assigns ${referenceId} to more than one stage.`, { code: "INTERNAL_ERROR" });
+      }
+      assigned.set(referenceId, entry.id);
+    }
+    stages.push({
+      id: entry.id,
+      order: entry.order,
+      name: { en: entry.name.en, zh: entry.name.zh },
+      description: { en: entry.description.en, zh: entry.description.zh },
+      entryEvidence: entry.entryEvidence,
+      exitEvidence: entry.exitEvidence,
+      referenceIds: [...entry.referenceIds as string[]],
+    });
+  }
+
+  const referenceIds = new Set(references.map((reference) => reference.id));
+  for (const referenceId of assigned.keys()) {
+    if (!referenceIds.has(referenceId)) {
+      throw new GodoMasterError(`lifecycle.json names unknown reference ${referenceId}.`, { code: "INTERNAL_ERROR" });
+    }
+  }
+  for (const reference of references) {
+    const stage = assigned.get(reference.id);
+    if (!stage) {
+      throw new GodoMasterError(`lifecycle.json does not assign reference ${reference.id}.`, { code: "INTERNAL_ERROR" });
+    }
+    reference.lifecycleStage = stage;
+  }
+  return stages.sort((left, right) => left.order - right.order);
 }
 
 function isUserHome(path: string): boolean {
@@ -240,6 +327,27 @@ function extractCondition(text: string): { text: string; condition: string | nul
 
 function inferAcceptanceMethod(text: string): AcceptanceMethod {
   const value = text.toLowerCase();
+  if (/\b(legal|rights|license|licence|privacy|rating|tax|taxes|refund|refunds|subscription|subscriptions|takedown|compliance|ip clearance|copyright|trademark|payment|payments)\b/.test(value)) {
+    return "legal_review";
+  }
+  if (/\b(analytics|telemetry|funnel|retention|live ops?|incident|monetization|iap|revenue|economy health)\b/.test(value)) {
+    return "analytics_review";
+  }
+  if (/\b(community support|support team|customer support|moderation|community|creator|press|outreach)\b/.test(value)) {
+    return "community_review";
+  }
+  if (/\b(market|audience|concept|positioning|wishlist|marketing|competitor|launch campaign)\b/.test(value)) {
+    return "market_review";
+  }
+  if (/\b(core loop|game design|gdd|balance|progression|difficulty|reward|design review)\b/.test(value)) {
+    return "design_review";
+  }
+  if (/\b(production|milestone|scope|backlog|estimate|capacity|risk register|change control|postmortem)\b/.test(value)) {
+    return "production_review";
+  }
+  if (/\b(release readiness|go\/no-go|release candidate|launch runbook|rollback rehearsal)\b/.test(value)) {
+    return "release_readiness";
+  }
   if (/\b(fps|frame time|draw calls?|performance|profiler|memory usage|regression metric)\b/.test(value)) {
     return "performance";
   }
@@ -271,6 +379,20 @@ function evidenceForMethod(method: AcceptanceMethod): string {
   switch (method) {
     case "document_review":
       return "Reviewed source or documentation with a file/line citation.";
+    case "design_review":
+      return "Design review record with playtest or simulation evidence and an approval decision.";
+    case "market_review":
+      return "Audience, competitor, positioning, or concept evidence with assumptions and review date.";
+    case "production_review":
+      return "Versioned plan, backlog, risk register, or scope decision with owner and review date.";
+    case "legal_review":
+      return "Rights, privacy, contract, rating, or policy review by the responsible qualified reviewer.";
+    case "community_review":
+      return "Community, moderation, support, or creator plan with owner and escalation path.";
+    case "analytics_review":
+      return "Telemetry, funnel, incident, monetization, or live-ops evidence with owner and observation window.";
+    case "release_readiness":
+      return "Release-candidate checklist, go/no-go record, rollback rehearsal, and launch-day ownership.";
     case "static_check":
       return "Static inspection or command output showing the expected project state.";
     case "parser":
@@ -311,7 +433,7 @@ function parseChecklist(
       sourceLine: lineNumber,
       condition: extracted.condition,
       method,
-      automation: method === "visual" || method === "document_review" ? "manual_only" : "candidate",
+      automation: ["visual", "document_review", "design_review", "market_review", "production_review", "legal_review", "community_review", "analytics_review", "release_readiness"].includes(method) ? "manual_only" : "candidate",
       evidenceRequired: evidenceForMethod(method),
     });
   }
@@ -335,7 +457,7 @@ function parseRelated(
       const id = referenceIdFromPath(target);
       if (knownIds.has(id) && !related.includes(id)) related.push(id);
     }
-    const pathPattern = /`((?:references\/)?\d{2}-[^`]+\.md)`/g;
+    const pathPattern = /`((?:references\/)?\d+-[^`]+\.md)`/g;
     while ((match = pathPattern.exec(line)) !== null) {
       const target = match[1];
       if (!target) continue;
@@ -373,6 +495,7 @@ function parseReference(
   return {
     id,
     order,
+    lifecycleStage: "unassigned",
     path,
     title,
     description: documentDescription(lines, frontmatter.values.description ?? "", titleHeading?.line),
@@ -415,7 +538,7 @@ function parseRouteRows(content: string): RawRouteRow[] {
     if (/^[-:\s]+$/.test(task)) continue;
     const primaryMatch = /references\/([^`)\s]+\.md)/i.exec(primaryCell);
     const primary = primaryMatch?.[1] ?? primaryCell.replace(/`/g, "").trim();
-    const companions = [...companionsCell.matchAll(/(?:references\/)?(\d{2}-[^,\s`]+\.md|\d{2})(?=,|\s|$)/g)]
+    const companions = [...companionsCell.matchAll(/(?:references\/)?(\d+-[^,\s`]+\.md|\d+)(?=,|\s|$)/g)]
       .map((match) => match[1] ?? "")
       .filter(Boolean);
     rows.push({ task, primary, companions, sourceLine: index + 1 });
@@ -427,7 +550,7 @@ function resolveCompanionToken(
   token: string,
   references: ReferenceDoc[],
 ): string | null {
-  if (/^\d{2}$/.test(token)) {
+  if (/^\d+$/.test(token)) {
     return references.find((reference) => String(reference.order).padStart(2, "0") === token)?.id ?? null;
   }
   const id = referenceIdFromPath(token);
@@ -635,13 +758,14 @@ function uniqueCodeBlocks(reference: ReferenceDoc): CodeBlock[] {
 }
 
 export function computeIndexHash(
-  index: Pick<SkillIndex, "release" | "references" | "routes" | "capabilities">,
+  index: Pick<SkillIndex, "release" | "references" | "routes" | "capabilities"> & { lifecycle?: LifecycleStage[] },
   templates: unknown,
   searchAliases: unknown,
 ): string {
   return sha256(JSON.stringify({
     coverage: INDEX_HASH_COVERAGE,
     release: index.release,
+    lifecycle: index.lifecycle ?? [],
     references: index.references,
     routes: index.routes,
     capabilities: index.capabilities,
@@ -690,6 +814,7 @@ export async function buildIndex(
   }
 
   const warnings: string[] = [];
+  const lifecycle = await parseLifecycle(root, references, warnings, options.requireLifecycle === true);
   if (!references.some((reference) => reference.order === 0)) {
     warnings.push("Reference 00-workflow-and-versioning is missing; acceptance plans cannot add the workflow contract.");
   }
@@ -748,11 +873,12 @@ export async function buildIndex(
     });
   }
 
-  const indexHash = computeIndexHash({ release, references, routes, capabilities }, templates, aliases);
+  const indexHash = computeIndexHash({ release, lifecycle, references, routes, capabilities }, templates, aliases);
   const freshness = await fingerprintSkillSources(root, options);
 
   return {
     release,
+    lifecycle,
     references,
     routes,
     capabilities,

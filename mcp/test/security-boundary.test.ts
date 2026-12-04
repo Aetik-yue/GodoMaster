@@ -11,7 +11,7 @@ const skillRoot = join(repoRoot, ".claude", "skills", "godomaster");
 const serverEntry = join(repoRoot, "mcp", "dist", "index.js");
 
 async function connect(env: Record<string, string>) {
-  const client = new Client({ name: "godomaster-security-boundary", version: "2.4.0" });
+  const client = new Client({ name: "godomaster-security-boundary", version: "2.5.0" });
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],

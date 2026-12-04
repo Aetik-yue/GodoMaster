@@ -59,14 +59,61 @@ if (new Set(routes).size !== routes.length) fail("SKILL.md contains duplicate re
 const routedFiles = new Set(routes.map((route) => route.replace(/^references\//, "")));
 const referenceFiles = listMarkdownFiles(referencesDir);
 const physicalFiles = new Set(referenceFiles);
-if (referenceFiles.length !== 22) {
-  fail(`Expected 22 references (00–21); found ${referenceFiles.length}`);
+const referenceOrders = referenceFiles.map((file) => {
+  const match = /^(\d+)-/.exec(file);
+  return match ? Number(match[1]) : null;
+});
+if (referenceOrders.some((order) => order === null)) fail("Every reference filename must start with a numeric ID");
+const sortedOrders = [...referenceOrders].sort((left, right) => left - right);
+for (let index = 0; index < sortedOrders.length; index += 1) {
+  if (sortedOrders[index] !== index) fail(`Reference IDs must be contiguous from 00; expected ${index}, found ${sortedOrders[index]}`);
 }
 for (const file of routedFiles) {
   if (!physicalFiles.has(file)) fail(`Routed reference is missing: references/${file}`);
 }
 for (const file of physicalFiles) {
   if (!routedFiles.has(file)) fail(`Reference is not routed from SKILL.md: references/${file}`);
+}
+
+const lifecyclePath = ".claude/skills/godomaster/lifecycle.json";
+const lifecycle = readJson(lifecyclePath);
+if (lifecycle) {
+  if (lifecycle.schemaVersion !== 1 || !Array.isArray(lifecycle.stages) || lifecycle.stages.length === 0) {
+    fail("lifecycle.json must declare schemaVersion 1 and a non-empty stages array");
+  } else {
+    const stageIds = new Set();
+    const stageOrders = new Set();
+    const assigned = new Map();
+    for (const stage of lifecycle.stages) {
+      if (
+        typeof stage.id !== "string" || !stage.id || stageIds.has(stage.id) ||
+        typeof stage.order !== "number" || !Number.isInteger(stage.order) || stageOrders.has(stage.order) ||
+        typeof stage.name?.en !== "string" || typeof stage.name?.zh !== "string" ||
+        typeof stage.description?.en !== "string" || typeof stage.description?.zh !== "string" ||
+        typeof stage.entryEvidence !== "string" || typeof stage.exitEvidence !== "string" ||
+        !Array.isArray(stage.referenceIds)
+      ) {
+        fail("lifecycle.json contains an invalid stage");
+        continue;
+      }
+      stageIds.add(stage.id);
+      stageOrders.add(stage.order);
+      for (const referenceId of stage.referenceIds) {
+        const file = `${referenceId}.md`;
+        if (!physicalFiles.has(file)) fail(`lifecycle.json names unknown reference ${referenceId}`);
+        if (assigned.has(referenceId)) fail(`lifecycle.json assigns ${referenceId} more than once`);
+        assigned.set(referenceId, stage.id);
+      }
+    }
+    const orderedStages = [...stageOrders].sort((left, right) => left - right);
+    for (let index = 0; index < orderedStages.length; index += 1) {
+      if (orderedStages[index] !== index) fail("lifecycle.json stage order must be contiguous from 0");
+    }
+    for (const file of referenceFiles) {
+      const referenceId = file.replace(/\.md$/, "");
+      if (!assigned.has(referenceId)) fail(`lifecycle.json does not assign ${referenceId}`);
+    }
+  }
 }
 
 const requiredRelated = new Set([
@@ -80,6 +127,17 @@ const requiredRelated = new Set([
   "17-godot-testing.md",
   "19-godot-localization.md",
   "20-godot-ai-behavior.md",
+  "22-game-concept-preproduction.md",
+  "23-game-design-balance.md",
+  "24-prototyping-vertical-slices.md",
+  "25-production-management-scope.md",
+  "26-art-audio-narrative-production.md",
+  "27-ux-accessibility.md",
+  "28-content-pipelines-data-validation.md",
+  "29-qa-release-readiness.md",
+  "30-launch-storefront-marketing-community.md",
+  "31-live-ops-analytics-monetization.md",
+  "32-legal-rights-compliance.md",
 ]);
 
 for (const file of referenceFiles) {
@@ -90,6 +148,13 @@ for (const file of referenceFiles) {
   if (checklistIndex === -1) {
     fail(`${relativePath} is missing ## Verification Checklist`);
     continue;
+  }
+  const checklistTail = content.slice(checklistIndex).split(/^## /m, 2)[1] ?? "";
+  if (!/^\s*[-*+]\s+\[[ xX]\]\s+\S/m.test(checklistTail)) {
+    fail(`${relativePath} has an empty Verification Checklist`);
+  }
+  if (/^## Verification Checklist[\s\S]*?\n## /m.test(content.slice(checklistIndex))) {
+    fail(`${relativePath} must end with ## Verification Checklist`);
   }
   if (requiredRelated.has(file)) {
     const relatedMatch = /^## Related References\s*$/m.exec(content);
@@ -198,6 +263,12 @@ if (mcpLockfile && mcpLockfile.packages?.[""]?.version !== version) {
 const expectedTag = `v${version}`;
 for (const readme of ["README.md", "README.en.md"]) {
   const content = readText(readme);
+  if (!content.includes(`${referenceFiles.length} references`)) {
+    fail(`${readme} must state the canonical reference count (${referenceFiles.length} references)`);
+  }
+  if (readme === "README.md" && !content.includes(`${referenceFiles.length} 篇`)) {
+    fail(`README.md must state the canonical reference count (${referenceFiles.length} 篇)`);
+  }
   const pinnedTags = new Set();
   for (const match of content.matchAll(/https:\/\/raw\.githubusercontent\.com\/[^/\s]+\/[^/\s]+\/(v[0-9][^/\s]*)\/install\.sh/g)) {
     pinnedTags.add(match[1]);

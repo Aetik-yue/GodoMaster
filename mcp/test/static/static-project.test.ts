@@ -16,6 +16,7 @@ function emptyIndex(): SkillIndex {
       validationEvidence: [],
       limitations: [],
     },
+    lifecycle: [],
     references: [],
     routes: [],
     capabilities: [],

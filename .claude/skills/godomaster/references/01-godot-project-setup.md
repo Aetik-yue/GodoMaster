@@ -86,12 +86,9 @@ project/
 ```
 # Godot-specific
 .godot/
-*.import
 export.cfg
-export_presets.cfg
 
-# Imported resources
-.import/
+# Imported resources are cached in .godot/imported/; keep source .import metadata.
 
 # IDE
 .idea/
@@ -110,8 +107,8 @@ export/
 ### What to Track
 - `project.godot` — always
 - `*.tscn`, `*.gd`, `*.tres` — always
-- `*.import` — debatable, small projects can include
-- `.godot/` — never (auto-generated)
+- `*.import` — always track the source import metadata for reproducible importer settings
+- `.godot/` — never (auto-generated cache)
 
 ### Git LFS Setup
 Game projects involve large binary files (textures, audio, 3D meshes, fonts). Use Git LFS (Large File Storage) to prevent repository bloat.

@@ -597,7 +597,7 @@ func _draw_nav_path() -> void:
 - [ ] Custom BT contract is documented and pseudocode is clearly labeled
 - [ ] Custom BT code is not confused with LimboAI's `BTPlayer` / `BehaviorTree` API
 - [ ] Blackboard data is initialized before the first tick
-- [ ] NavigationAgent avoidance enabled for multi-agent scenes
+- [ ] NavigationAgent avoidance is tested on Godot 4.4+, or a documented 4.3 fallback is used
 - [ ] Navigation paths recalculated only when target changes significantly
 - [ ] AI tick time is profiled and under budget
 - [ ] Debug drawing available for navigation paths and behavior states

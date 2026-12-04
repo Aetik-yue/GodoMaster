@@ -17,7 +17,7 @@ export interface ReviewedGeneratedCode extends GeneratedCode {
 const DEFAULT_TEMPLATE_URL = new URL("../../data/templates.json", import.meta.url);
 const TEMPLATE_CACHE = new Map<string, { fingerprint: string; templates: ReviewedCodeTemplate[] }>();
 
-const TEMPLATE_KINDS = new Set<CodeTemplate["kind"]>(["gdscript", "scene", "shader", "test", "config"]);
+const TEMPLATE_KINDS = new Set<CodeTemplate["kind"]>(["gdscript", "scene", "shader", "test", "config", "document"]);
 const REVIEW_STATUSES = new Set<CodeTemplate["reviewStatus"]>(["reviewed", "needs_fix", "unverified"]);
 
 function loadTemplates(url: URL = DEFAULT_TEMPLATE_URL): ReviewedCodeTemplate[] {
@@ -165,6 +165,7 @@ function resolveCodeBlocks(section: Section, kind: CodeTemplate["kind"], include
     shader: ["gdshader", "shader"],
     test: ["gdscript", "gd"],
     config: ["godot", "ini", "cfg", "text", "plaintext", ""],
+    document: ["markdown", "md", "text", "plaintext", ""],
   };
   const matches = section.codeBlocks.filter((block) =>
     preferredLanguages[kind].includes(normalize(block.language)),
@@ -189,7 +190,8 @@ function formatSourceComment(
   section: Section,
   block: CodeBlock,
 ): string {
-  return `${sourceCommentPrefix(kind)} Source: ${reference.path}:${block.lineStart}-${block.lineEnd} (${section.headingPath.join(" > ")})`;
+  const source = `Source: ${reference.path}:${block.lineStart}-${block.lineEnd} (${section.headingPath.join(" > ")})`;
+  return kind === "document" ? `<!-- ${source} -->` : `${sourceCommentPrefix(kind)} ${source}`;
 }
 
 export function generateCode(templateId: string, index: SkillIndex): ReviewedGeneratedCode {

@@ -20,6 +20,17 @@ const TEMPLATE_IDS = [
   "state-machine",
   "object-pool",
   "save-json-migration",
+  "concept-brief",
+  "game-design-doc",
+  "vertical-slice-report",
+  "production-plan",
+  "asset-audio-narrative-brief",
+  "ux-accessibility-audit",
+  "content-schema-lint-plan",
+  "release-readiness-checklist",
+  "launch-plan",
+  "live-ops-plan",
+  "rights-compliance-register",
 ] as const;
 
 const skillRoot = fileURLToPath(new URL("../../../.claude/skills/godomaster", import.meta.url));
@@ -41,7 +52,7 @@ function hasCodePayload(value: unknown): boolean {
   return Object.entries(value).some(([key, child]) => key === "code" || key === "content" || hasCodePayload(child));
 }
 
-test("templates.json contains exactly six curated metadata-only templates", async () => {
+test("templates.json contains curated code and lifecycle document templates", async () => {
   const catalog = await readTemplates();
   assert.equal(catalog.schemaVersion, 1);
   assert.deepEqual(catalog.templates.map((template) => template.id), [...TEMPLATE_IDS]);
@@ -110,9 +121,11 @@ test("all templates resolve canonical reference sections, code blocks, and accep
     }
 
     const expectedCode = expectedBlocks
-      .map(({ reference, section, block, prefix }) =>
-        `${prefix} Source: ${reference.path}:${block.lineStart}-${block.lineEnd} (${section.headingPath.join(" > ")})\n${block.content}`,
-      )
+      .map(({ reference, section, block, prefix }) => {
+        const source = `Source: ${reference.path}:${block.lineStart}-${block.lineEnd} (${section.headingPath.join(" > ")})`;
+        const comment = template.kind === "document" ? `<!-- ${source} -->` : `${prefix} ${source}`;
+        return `${comment}\n${block.content}`;
+      })
       .join("\n\n");
     assert.equal(generated.code, expectedCode);
     assert.equal(generated.language, expectedBlocks[0]?.block.language);

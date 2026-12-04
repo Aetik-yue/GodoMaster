@@ -6,6 +6,7 @@ export interface RouteTaskInput {
   task: string;
   limit?: number | undefined;
   engineVersion?: string | undefined;
+  lifecycleStage?: string | undefined;
 }
 
 export interface TaskRouteCandidate {
@@ -21,6 +22,7 @@ export interface TaskRouteCandidate {
 
 export interface RouteTaskOutput {
   task: string;
+  lifecycleStage: string | null;
   normalizedEngineVersion: string | null;
   expandedTerms: string[];
   candidates: TaskRouteCandidate[];
@@ -56,33 +58,42 @@ export function routeTask(index: SkillIndex, input: RouteTaskInput): RouteTaskOu
   }
   const expansion = expandQueryTerms(task, index.searchAliases);
   const taskTerms = uniqueTerms(expansion.terms.join(" "));
+  const lifecycleStage = input.lifecycleStage?.trim() || null;
+  if (lifecycleStage && !index.lifecycle.some((stage) => stage.id === lifecycleStage)) {
+    throw new Error(`Unknown lifecycle stage: ${lifecycleStage}`);
+  }
+  const allowedReferences = lifecycleStage
+    ? new Set(index.references.filter((reference) => reference.lifecycleStage === lifecycleStage).map((reference) => reference.id))
+    : null;
 
-  const ranked = index.routes.map((route) => {
-    const routeTerms = uniqueTerms(route.task);
-    const matchedTerms = taskTerms.filter((term) => routeTerms.includes(term));
-    const phraseMatch = normalizedTask.length >= 4 && route.task.toLowerCase().includes(normalizedTask);
-    const score = matchedTerms.length * 10 + (phraseMatch ? 12 : 0);
-    const confidence = score >= 20 || (phraseMatch && matchedTerms.length > 0)
-      ? "high"
-      : score > 0
-        ? "medium"
-        : "low";
-    const rationale = matchedTerms.length > 0
-      ? `Matched task terms: ${matchedTerms.join(", ")}.`
-      : phraseMatch
-        ? "Matched the task phrase against the canonical route label."
-        : "No direct lexical match; this is a low-confidence fallback based on canonical route order.";
-    return {
-      route,
-      score,
-      confidence,
-      matchedTerms,
-      rationale,
-      source: `SKILL.md:${route.sourceLine}`,
-      primary: referenceSummary(index, route.primary),
-      companions: route.companions.map((id) => referenceSummary(index, id)),
-    } satisfies TaskRouteCandidate;
-  });
+  const ranked = index.routes
+    .filter((route) => !allowedReferences || allowedReferences.has(route.primary))
+    .map((route) => {
+      const routeTerms = uniqueTerms(route.task);
+      const matchedTerms = taskTerms.filter((term) => routeTerms.includes(term));
+      const phraseMatch = normalizedTask.length >= 4 && route.task.toLowerCase().includes(normalizedTask);
+      const score = matchedTerms.length * 10 + (phraseMatch ? 12 : 0);
+      const confidence = score >= 20 || (phraseMatch && matchedTerms.length > 0)
+        ? "high"
+        : score > 0
+          ? "medium"
+          : "low";
+      const rationale = matchedTerms.length > 0
+        ? `Matched task terms: ${matchedTerms.join(", ")}.`
+        : phraseMatch
+          ? "Matched the task phrase against the canonical route label."
+          : "No direct lexical match; this is a low-confidence fallback based on canonical route order.";
+      return {
+        route,
+        score,
+        confidence,
+        matchedTerms,
+        rationale,
+        source: `SKILL.md:${route.sourceLine}`,
+        primary: referenceSummary(index, route.primary),
+        companions: route.companions.map((id) => referenceSummary(index, id)),
+      } satisfies TaskRouteCandidate;
+    });
 
   ranked.sort((left, right) =>
     right.score - left.score ||
@@ -96,6 +107,7 @@ export function routeTask(index: SkillIndex, input: RouteTaskInput): RouteTaskOu
 
   const output: RouteTaskOutput = {
     task,
+    lifecycleStage,
     normalizedEngineVersion,
     expandedTerms: expansion.terms,
     candidates,

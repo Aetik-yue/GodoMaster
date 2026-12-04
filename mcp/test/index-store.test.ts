@@ -27,7 +27,7 @@ test("IndexStore keeps one coherent snapshot and refreshes atomically", async (t
     aliasesUrl: pathToFileURL(aliasesUrl),
   });
   const first = store.get();
-  assert.equal(first.templates.length, 6);
+  assert.ok(first.templates.length >= 6);
   assert.equal((await store.status()).stale, false);
   assert.ok(searchKnowledge(first, { query: "cache" }).total > 0);
 
@@ -108,6 +108,50 @@ test("IndexStore rejects schema-invalid alias data instead of publishing a degra
     IndexStore.create({ skillRoot: fixture.root, aliasesUrl: pathToFileURL(aliasesUrl) }),
     /Required search aliases could not be loaded/,
   );
+});
+
+test("IndexStore tracks added references and rejects corrupt lifecycle refreshes", async (t) => {
+  const fixture = await createKnowledgeFixture();
+  t.after(fixture.cleanup);
+  const store = await IndexStore.create({ skillRoot: fixture.root });
+  const before = store.get();
+  await writeFile(join(fixture.root, "references", "99-lifecycle-fixture.md"), "# Lifecycle Fixture\n\n## Verification Checklist\n\n- [ ] Fixture checklist item\n", "utf8");
+  const lifecyclePath = join(fixture.root, "lifecycle.json");
+  const lifecycle = JSON.parse(await readFile(lifecyclePath, "utf8"));
+  lifecycle.stages[0].referenceIds.push("99-lifecycle-fixture");
+  await writeFile(lifecyclePath, JSON.stringify(lifecycle), "utf8");
+  assert.equal((await store.status()).stale, true);
+  await store.refresh();
+  assert.equal(store.get().references.length, before.references.length + 1);
+  assert.equal(store.get().references.find((reference) => reference.id === "99-lifecycle-fixture")?.lifecycleStage, "foundation");
+
+  const refreshed = store.get();
+  await writeFile(lifecyclePath, "not json", "utf8");
+  await assert.rejects(store.refresh(), /lifecycle.json contains invalid JSON/);
+  assert.equal(store.get(), refreshed);
+});
+
+test("IndexStore fails closed on missing or contradictory lifecycle manifests", async (t) => {
+  const missing = await createKnowledgeFixture();
+  t.after(missing.cleanup);
+  await rm(join(missing.root, "lifecycle.json"));
+  await assert.rejects(IndexStore.create({ skillRoot: missing.root }), /Required lifecycle manifest/);
+
+  const duplicate = await createKnowledgeFixture();
+  t.after(duplicate.cleanup);
+  const lifecyclePath = join(duplicate.root, "lifecycle.json");
+  const lifecycle = JSON.parse(await readFile(lifecyclePath, "utf8"));
+  lifecycle.stages.push({
+    id: "duplicate",
+    order: 1,
+    name: { en: "Duplicate", zh: "重复" },
+    description: { en: "Duplicate", zh: "重复" },
+    entryEvidence: "x",
+    exitEvidence: "x",
+    referenceIds: [lifecycle.stages[0].referenceIds[0]],
+  });
+  await writeFile(lifecyclePath, JSON.stringify(lifecycle), "utf8");
+  await assert.rejects(IndexStore.create({ skillRoot: duplicate.root }), /more than one stage/);
 });
 
 test("buildVerifiedSnapshot retries unstable sources and refuses to publish after repeated changes", async () => {

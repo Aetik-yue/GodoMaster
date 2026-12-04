@@ -1,14 +1,16 @@
-import type { Capability, CodeTemplate, ReferenceDoc, RouteInfo, SkillIndex } from "../types.js";
+import type { Capability, CodeTemplate, LifecycleStage, ReferenceDoc, RouteInfo, SkillIndex } from "../types.js";
 import type { ReferenceSectionSummary } from "./get-reference.js";
 
 export interface CatalogInput {
   domain?: string | undefined;
+  lifecycleStage?: string | undefined;
   includeSections?: boolean | undefined;
 }
 
 export interface CatalogReference {
   id: string;
   order: number;
+  lifecycleStage: string;
   title: string;
   description: string;
   path: string;
@@ -22,6 +24,8 @@ export interface CatalogReference {
 
 export interface CatalogOutput {
   domain: string | null;
+  lifecycleStage: string | null;
+  lifecycle: LifecycleStage[];
   release: {
     name: string;
     version: string;
@@ -58,27 +62,40 @@ function referenceMatchesDomain(reference: ReferenceDoc, domain: string): boolea
 
 export function catalog(index: SkillIndex, input: CatalogInput = {}, stale = false): CatalogOutput {
   const domain = input.domain?.trim().toLowerCase() || null;
+  const lifecycleStage = input.lifecycleStage?.trim() || null;
+  if (lifecycleStage && !index.lifecycle.some((stage) => stage.id === lifecycleStage)) {
+    throw new Error(`Unknown lifecycle stage: ${lifecycleStage}`);
+  }
   const references = index.references.filter(
-    (reference) => !domain || referenceMatchesDomain(reference, domain),
+    (reference) =>
+      (!lifecycleStage || reference.lifecycleStage === lifecycleStage) &&
+      (!domain || referenceMatchesDomain(reference, domain)),
   );
   const visibleIds = new Set(references.map((reference) => reference.id));
   const routes = index.routes.filter(
     (route) =>
       visibleIds.has(route.primary) ||
-      Boolean(domain && route.task.toLowerCase().includes(domain)),
+      (!lifecycleStage && Boolean(domain && route.task.toLowerCase().includes(domain))),
   );
-  const templates = index.templates.map((template) => {
-    const { reviewer: _reviewer, reviewedAt: _reviewedAt, reviewedSourceHash: _reviewedSourceHash, ...publicTemplate } = template;
-    return publicTemplate;
-  });
+  const stageReferenceIds = lifecycleStage
+    ? new Set(references.map((reference) => reference.id))
+    : null;
+  const templates = index.templates
+    .filter((template) => !stageReferenceIds || stageReferenceIds.has(template.sourceReference))
+    .map((template) => {
+      const { reviewer: _reviewer, reviewedAt: _reviewedAt, reviewedSourceHash: _reviewedSourceHash, ...publicTemplate } = template;
+      return publicTemplate;
+    });
   const warnings = [...index.warnings];
   const stats = {
     ...index.stats,
-    templateCount: templates.length,
+    templateCount: index.templates.length,
   };
 
   return {
     domain,
+    lifecycleStage,
+    lifecycle: index.lifecycle.map((stage) => ({ ...stage, name: { ...stage.name }, description: { ...stage.description }, referenceIds: [...stage.referenceIds] })),
     release: {
       name: index.release.name,
       version: index.release.version,
@@ -89,6 +106,7 @@ export function catalog(index: SkillIndex, input: CatalogInput = {}, stale = fal
       const summary: CatalogReference = {
         id: reference.id,
         order: reference.order,
+        lifecycleStage: reference.lifecycleStage,
         title: reference.title,
         description: reference.description,
         path: reference.path,

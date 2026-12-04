@@ -70,6 +70,13 @@ export function readReferenceResource(
 
 export function registerResources(server: McpServer, indexStore: IndexStore): void {
   server.registerResource(
+    "GodoMaster Lifecycle",
+    "godomaster://lifecycle",
+    { title: "GodoMaster Lifecycle", mimeType: "application/json", description: "Lifecycle stages, reference bundles, and entry/exit evidence." },
+    async (uri) => jsonResource(uri, withSchemaVersion({ stages: indexStore.get().lifecycle })),
+  );
+
+  server.registerResource(
     "GodoMaster Catalog",
     "godomaster://catalog",
     { title: "GodoMaster Catalog", mimeType: "application/json", description: "Reference and capability catalog." },

@@ -179,7 +179,7 @@ async function main() {
       arguments: { includeSections: true },
     }));
     assert.ok(catalog.references.length > 0);
-    assert.equal(catalog.templates.length, 6);
+    assert.ok(catalog.templates.length >= 6);
     assert.match(catalog.stats.indexHash, /^[a-f0-9]{64}$/);
     const saveReference = catalog.references.find((reference) => reference.id === "14-godot-file-io");
     const saveSection = saveReference?.sections?.find((section) => section.heading === "Save/Load JSON Helpers");
@@ -191,6 +191,14 @@ async function main() {
     }));
     assert.equal(version.release.version, packageJson.version);
     assert.equal(catalog.freshness.stale, false);
+    assert.equal(catalog.lifecycle.length, 8);
+
+    const lifecycleResource = await request("resources/read", { uri: "godomaster://lifecycle" });
+    const lifecycleContent = lifecycleResource.contents?.[0];
+    assert.ok(lifecycleContent && typeof lifecycleContent.text === "string");
+    const lifecycleData = JSON.parse(lifecycleContent.text);
+    assert.equal(lifecycleData.schemaVersion, 1);
+    assert.equal(lifecycleData.stages.length, 8);
 
     const route = structured(await request("tools/call", {
       name: "godomaster_route_task",
@@ -250,6 +258,14 @@ async function main() {
     }));
     assert.match(generated.code, /class_name HealthComponent/);
     assert.equal(generated.written, false);
+
+    const documentTemplate = structured(await request("tools/call", {
+      name: "godomaster_generate_code",
+      arguments: { templateId: "concept-brief" },
+    }));
+    assert.equal(documentTemplate.kind, "document");
+    assert.match(documentTemplate.code, /^<!-- Source: references\/22-game-concept-preproduction\.md:/);
+    assert.equal(documentTemplate.written, false);
 
     const refreshed = structured(await request("tools/call", {
       name: "godomaster_refresh_index",

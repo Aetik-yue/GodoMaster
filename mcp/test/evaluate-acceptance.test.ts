@@ -124,6 +124,15 @@ test("conditional failed or blocked evidence prevents completion", async () => {
   assert.equal(blocked.overall, "blocked");
 });
 
+test("acceptance evaluation infers lifecycle stage for older plans", async () => {
+  const { index, plan } = await fixture();
+  const legacyPlan = structuredClone(plan);
+  delete (legacyPlan as { lifecycleStage?: string }).lifecycleStage;
+  const result = evaluateAcceptance(index, { plan: legacyPlan, evidence: passedEvidence(legacyPlan) });
+  assert.equal(result.planCurrent, true);
+  assert.equal(result.overall, "complete");
+});
+
 test("acceptance evaluation reports unknown, duplicate, and stale plan evidence", async () => {
   const { index, plan } = await fixture();
   const evidence = passedEvidence(plan);
