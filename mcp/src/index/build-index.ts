@@ -28,6 +28,7 @@ import {
   uniqueSlug,
 } from "./markdown.js";
 import { normalizeGodotVersion, parseDocumentationRange } from "./versions.js";
+import { fingerprintSkillSources } from "./source-fingerprint.js";
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 
@@ -741,12 +742,22 @@ export async function buildIndex(
   }
 
   const indexHash = computeIndexHash({ release, references, routes, capabilities }, templates, aliases);
+  const snapshotTemplates = templates ?? [];
+  const snapshotAliases = aliases ?? { version: 1, aliases: {} };
+  const freshness = await fingerprintSkillSources(root, options);
 
   return {
     release,
     references,
     routes,
     capabilities,
+    templates: snapshotTemplates,
+    searchAliases: snapshotAliases,
+    freshness: {
+      builtAt: new Date().toISOString(),
+      sourceFileCount: freshness.fileCount,
+      sourceFingerprint: freshness.fingerprint,
+    },
     warnings,
     stats: {
       referenceCount: references.length,

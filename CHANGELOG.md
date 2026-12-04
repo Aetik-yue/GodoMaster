@@ -4,6 +4,33 @@ All notable changes to GodoMaster are documented in this file.
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-04
+
+### Added
+
+- Added `godomaster_refresh_index` for atomic, read-only refreshes of the in-memory canonical index.
+- Added catalog freshness metadata with `builtAt`, source fingerprint/file count, and `stale` status.
+- Added stable structured MCP error codes and retryability metadata.
+- Added static-audit `omittedByStatus` counts and severity-first result retention.
+- Expanded static resource checks to `.tres`, `ResourceLoader.load(...)`, and `@export_file(...)`.
+- Added end-to-end stdio sandbox, consumer contract, index snapshot, and expanded packed smoke tests.
+
+### Changed
+
+- Unified Godot version parsing and comparison across detection, version gates, static audit, and template validation.
+- Made references, templates, and search aliases share one coherent index snapshot.
+- Limited fog-shader renderer pass/fail findings to shaders reachable from the main scene or autoloads.
+- Made packed CI derive the tarball filename from `npm pack --json` and validate the declared package bin target.
+- Blocked protected project-root and path segments case-insensitively on every platform.
+
+### Fixed
+
+- Accepted legitimate no-patch stable Godot version output such as `4.4.stable.official.<hash>`.
+- Rejected unknown Godot version suffixes consistently instead of accepting them as stable builds.
+- Prevented prerelease engines from satisfying stable minimum-version requirements in static audit.
+- Preserved full static-audit summaries when output truncation omits findings.
+- Distinguished inaccessible paths from definitely missing files and avoided duplicate `project.godot` root findings.
+
 ## [2.2.0] - 2026-12-04
 
 ### Added

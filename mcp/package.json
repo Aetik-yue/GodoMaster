@@ -1,6 +1,6 @@
 {
   "name": "godomaster-mcp",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "description": "Read-only Godot knowledge, static audit, and acceptance planning MCP server for GodoMaster.",

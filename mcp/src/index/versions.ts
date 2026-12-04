@@ -4,12 +4,24 @@ import type {
   SkillIndex,
   ValidationEvidence,
 } from "../types.js";
+import {
+  compareGodotVersions,
+  isGodotVersionPrerelease,
+  normalizeGodotVersion,
+  parseDocumentationRange,
+  parseGodotVersion,
+  versionSupports,
+} from "../godot/version.js";
 
-export interface GodotVersion {
-  major: number;
-  minor: number;
-  patch: number;
-}
+export {
+  compareGodotVersions,
+  isGodotVersionPrerelease,
+  normalizeGodotVersion,
+  parseDocumentationRange,
+  parseGodotVersion,
+  versionSupports,
+} from "../godot/version.js";
+export type { GodotVersion, ParsedGodotVersion } from "../godot/version.js";
 
 export interface DocumentationRangeAssessment {
   min: string;
@@ -43,84 +55,6 @@ export interface VersionInfoOutput {
   };
   limitations: string[];
   warnings: string[];
-}
-
-export function normalizeGodotVersion(input: string): string | null {
-  const match = /^(?:godot\s*)?v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(.*)$/i.exec(input.trim());
-  if (!match?.[1]) return null;
-  const major = match[1];
-  const minor = match[2];
-  const patch = match[3];
-  const suffix = (match[4] ?? "").trim().toLowerCase().replace(/^[.-]/, "");
-  const numeric = minor ? `${major}.${minor}${patch ? `.${patch}` : ""}` : major;
-  if (!suffix) return numeric;
-
-  // Stable build/channel decorations do not change the semantic engine version.
-  if (/^(?:stable|mono|official|stable\.mono|stable\.official|stable\.official\.hash|stable\.steam|stable\.steam\.hash|(?:stable\.)?(?:official|steam)\.[0-9a-f]{8,64})$/.test(suffix)) {
-    return numeric;
-  }
-  const prerelease = /^(dev|alpha|beta|rc)(\d*)$/.exec(suffix);
-  if (prerelease?.[1]) return `${numeric}.${prerelease[1]}${prerelease[2] ?? ""}`;
-  return null;
-}
-
-export function isGodotVersionPrerelease(version: string): boolean {
-  const normalized = normalizeGodotVersion(version);
-  return normalized !== null && /\.(?:dev|alpha|beta|rc)\d*$/.test(normalized);
-}
-
-export function parseGodotVersion(input: string): GodotVersion | null {
-  const normalized = normalizeGodotVersion(input);
-  if (!normalized) return null;
-  const match = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(normalized);
-  if (!match?.[1]) return null;
-  return {
-    major: Number(match[1]),
-    minor: Number(match[2] ?? 0),
-    patch: Number(match[3] ?? 0),
-  };
-}
-
-export function compareGodotVersions(left: string, right: string): number | null {
-  const normalizedLeft = normalizeGodotVersion(left);
-  const normalizedRight = normalizeGodotVersion(right);
-  const a = parseGodotVersion(normalizedLeft ?? "");
-  const b = parseGodotVersion(normalizedRight ?? "");
-  if (!a || !b) return null;
-  if (a.major !== b.major) return a.major < b.major ? -1 : 1;
-  if (a.minor !== b.minor) return a.minor < b.minor ? -1 : 1;
-  if (a.patch !== b.patch) return a.patch < b.patch ? -1 : 1;
-
-  const aPrerelease = /\.(dev|alpha|beta|rc)(\d*)$/.exec(normalizedLeft ?? "");
-  const bPrerelease = /\.(dev|alpha|beta|rc)(\d*)$/.exec(normalizedRight ?? "");
-  if (!aPrerelease && !bPrerelease) return 0;
-  if (!aPrerelease) return 1;
-  if (!bPrerelease) return -1;
-  const order: Record<string, number> = { dev: 0, alpha: 1, beta: 2, rc: 3 };
-  const aRank = order[aPrerelease[1] ?? ""] ?? 0;
-  const bRank = order[bPrerelease[1] ?? ""] ?? 0;
-  if (aRank !== bRank) return aRank < bRank ? -1 : 1;
-  const aNumber = Number(aPrerelease[2] || 0);
-  const bNumber = Number(bPrerelease[2] || 0);
-  return aNumber === bNumber ? 0 : aNumber < bNumber ? -1 : 1;
-}
-
-export function versionSupports(engineVersion: string, minimumVersion: string): boolean | null {
-  const comparison = compareGodotVersions(engineVersion, minimumVersion);
-  if (comparison === null) return null;
-  if (isGodotVersionPrerelease(engineVersion) && !isGodotVersionPrerelease(minimumVersion)) {
-    return false;
-  }
-  return comparison >= 0;
-}
-
-export function parseDocumentationRange(text: string): { min: string; max: string } | null {
-  const pattern = /Godot\s+(\d+(?:\.\d+){0,2}(?:\.(?:stable|mono|official))?)\s*[–—-]\s*(?:Godot\s+)?(\d+(?:\.\d+){0,2}(?:\.(?:stable|mono|official))?)/i;
-  const match = pattern.exec(text);
-  if (!match?.[1] || !match[2]) return null;
-  const min = normalizeGodotVersion(match[1]);
-  const max = normalizeGodotVersion(match[2]);
-  return min && max ? { min, max } : null;
 }
 
 function cloneRelease(release: ReleaseInfo): ReleaseInfo {

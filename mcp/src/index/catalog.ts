@@ -1,7 +1,4 @@
 import type { Capability, CodeTemplate, ReferenceDoc, RouteInfo, SkillIndex } from "../types.js";
-import { listCodeTemplates, listReviewedCodeTemplates } from "../tools/generate-code.js";
-import { computeIndexHash } from "./build-index.js";
-import { loadSearchAliases } from "./search.js";
 import type { ReferenceSectionSummary } from "./get-reference.js";
 
 export interface CatalogInput {
@@ -35,6 +32,7 @@ export interface CatalogOutput {
   routes: RouteInfo[];
   capabilities: Capability[];
   templates: CodeTemplate[];
+  freshness: SkillIndex["freshness"] & { stale: boolean };
   stats: SkillIndex["stats"] & { templateCount: number };
   warnings: string[];
 }
@@ -58,7 +56,7 @@ function referenceMatchesDomain(reference: ReferenceDoc, domain: string): boolea
   return haystack.includes(domain);
 }
 
-export function catalog(index: SkillIndex, input: CatalogInput = {}): CatalogOutput {
+export function catalog(index: SkillIndex, input: CatalogInput = {}, stale = false): CatalogOutput {
   const domain = input.domain?.trim().toLowerCase() || null;
   const references = index.references.filter(
     (reference) => !domain || referenceMatchesDomain(reference, domain),
@@ -69,24 +67,14 @@ export function catalog(index: SkillIndex, input: CatalogInput = {}): CatalogOut
       visibleIds.has(route.primary) ||
       Boolean(domain && route.task.toLowerCase().includes(domain)),
   );
-  const templates = listCodeTemplates();
+  const templates = index.templates.map((template) => {
+    const { reviewer: _reviewer, reviewedAt: _reviewedAt, reviewedSourceHash: _reviewedSourceHash, ...publicTemplate } = template;
+    return publicTemplate;
+  });
   const warnings = [...index.warnings];
-  let reviewedTemplates: unknown = null;
-  let aliases: unknown = null;
-  try {
-    reviewedTemplates = listReviewedCodeTemplates();
-  } catch (error) {
-    warnings.push(`indexHash excludes templates because they could not be reloaded: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  try {
-    aliases = loadSearchAliases();
-  } catch (error) {
-    warnings.push(`indexHash excludes search aliases because they could not be reloaded: ${error instanceof Error ? error.message : String(error)}`);
-  }
   const stats = {
     ...index.stats,
     templateCount: templates.length,
-    indexHash: computeIndexHash(index, reviewedTemplates, aliases),
   };
 
   return {
@@ -133,6 +121,7 @@ export function catalog(index: SkillIndex, input: CatalogInput = {}): CatalogOut
       parameters: template.parameters.map((parameter) => ({ ...parameter })),
       acceptanceItemIds: [...template.acceptanceItemIds],
     })),
+    freshness: { ...index.freshness, stale },
     stats,
     warnings,
   };

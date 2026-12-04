@@ -7,6 +7,8 @@ import {
   type ProjectSetting,
 } from "./index/project-config.js";
 import { displayPath, readTextFile, resolveSafePath, walkTextFiles } from "./lib/safe-fs.js";
+import { parseGodotVersion, versionSupports, type ParsedGodotVersion } from "./godot/version.js";
+import { GodoMasterError } from "./errors.js";
 import type { SkillIndex, StaticAuditOutput, StaticFinding } from "./types.js";
 
 const MAX_FILES = 2_000;
@@ -20,12 +22,6 @@ interface TextFile {
   path: string;
   content: string;
   relativePath: string;
-}
-
-interface Version {
-  major: number;
-  minor: number;
-  patch: number;
 }
 
 interface VersionSensitiveApi {
@@ -57,33 +53,10 @@ const BUILTIN_VERSION_APIS: VersionSensitiveApi[] = [
   },
 ];
 
-function parseVersion(value: string | undefined): Version | null {
-  if (!value) return null;
-  const match = value.match(/(?:^|[^\d])(\d+)\.(\d+)(?:\.(\d+))?/);
-  if (!match) return null;
-  return {
-    major: Number(match[1]),
-    minor: Number(match[2]),
-    patch: Number(match[3] ?? 0),
-  };
-}
-
-function compareVersions(left: Version, right: Version): number {
-  return left.major - right.major || left.minor - right.minor || left.patch - right.patch;
-}
-
-function parseEngineVersion(value: string): { version: Version; label: string } | null {
+function parseEngineVersion(value: string): { version: ParsedGodotVersion; label: string } | null {
   const label = value.trim();
-  const match = label.match(/^(\d+)\.(\d+)(?:\.(\d+))?(?:[.-][A-Za-z0-9][A-Za-z0-9._-]*)?$/);
-  if (!match) return null;
-  return {
-    version: {
-      major: Number(match[1]),
-      minor: Number(match[2]),
-      patch: Number(match[3] ?? 0),
-    },
-    label,
-  };
+  const version = parseGodotVersion(label);
+  return version ? { version, label } : null;
 }
 
 function maskGdscriptNonCode(content: string): { callsSource: string; codeMask: string } {
@@ -129,7 +102,7 @@ function maskGdscriptNonCode(content: string): { callsSource: string; codeMask: 
 function capabilityApis(index: SkillIndex): VersionSensitiveApi[] {
   const apis: VersionSensitiveApi[] = [];
   for (const capability of index.capabilities) {
-    if (!capability.minimumVersion || !parseVersion(capability.minimumVersion)) continue;
+    if (!capability.minimumVersion || !parseGodotVersion(capability.minimumVersion)) continue;
     for (const match of capability.rawMinimum.matchAll(/`([^`]+)`/g)) {
       const api = match[1]?.trim();
       if (!api || (!api.startsWith("@") && !api.includes("."))) continue;
@@ -270,13 +243,18 @@ function isDynamicReference(value: string): boolean {
 async function referencePathStatus(
   root: string,
   reference: string,
-): Promise<"file" | "missing" | "unsafe" | "other"> {
+): Promise<"file" | "missing" | "unsafe" | "io_error" | "other"> {
   try {
     const safePath = await resolveSafePath(root, reference.slice("res://".length));
     const stats = await lstat(safePath);
     return stats.isFile() ? "file" : "other";
   } catch (error) {
-    return error instanceof Error && /Blocked|escapes/.test(error.message) ? "unsafe" : "missing";
+    if (error instanceof GodoMasterError) {
+      if (error.code === "PATH_FORBIDDEN") return "unsafe";
+      if (error.code === "NOT_FOUND") return "missing";
+      if (error.code === "IO_ERROR") return "io_error";
+    }
+    return "missing";
   }
 }
 
@@ -324,7 +302,9 @@ function checkReference(
       message:
         status === "missing"
           ? `${label} points to a missing file.`
-          : `${label} points outside the allowed text-file scope.`,
+          : status === "io_error"
+            ? `${label} could not be inspected because the path is inaccessible; existence is unknown.`
+            : `${label} points outside the allowed text-file scope.`,
       evidence: reference,
     });
   });
@@ -374,9 +354,13 @@ async function inspectGdscript(
   root: string,
   file: TextFile,
   findings: StaticFinding[],
+  resourceGraph: Map<string, Set<string>>,
 ): Promise<void> {
+  const sourceResource = `res://${file.relativePath}`;
+  const targets = resourceGraph.get(sourceResource) ?? new Set<string>();
+  resourceGraph.set(sourceResource, targets);
   const { callsSource, codeMask } = maskGdscriptNonCode(file.content);
-  const calls = /(?<![A-Za-z0-9_.])(?:preload|load)\s*\(/g;
+  const calls = /(?<![A-Za-z0-9_.])(?:preload|load|ResourceLoader\s*\.\s*load)\s*\(/g;
   for (const match of callsSource.matchAll(calls)) {
     if (codeMask[match.index ?? 0] === " ") continue;
     const openIndex = (match.index ?? 0) + match[0].length - 1;
@@ -407,6 +391,7 @@ async function inspectGdscript(
       });
       continue;
     }
+    targets.add(literal[1]);
     await checkReference(
       findings,
       root,
@@ -417,9 +402,34 @@ async function inspectGdscript(
       "Resource load",
     );
   }
+
+  for (const match of callsSource.matchAll(/@export_file(?:_var)?\s*\(\s*(["'])(res:\/\/[^"']+)\1\s*\)/g)) {
+    const reference = match[2];
+    if (!reference || match.index === undefined) continue;
+    targets.add(reference);
+    await checkReference(
+      findings,
+      root,
+      file,
+      lineAt(callsSource, match.index),
+      reference,
+      "resource.export_file",
+      "Exported file",
+    );
+  }
 }
 
-async function inspectTscn(root: string, file: TextFile, findings: StaticFinding[]): Promise<void> {
+async function inspectTscn(
+  root: string,
+  file: TextFile,
+  findings: StaticFinding[],
+  resourceGraph: Map<string, Set<string>>,
+  ruleId = "scene.ext_resource",
+  label = "ExtResource",
+): Promise<void> {
+  const sourceResource = `res://${file.relativePath}`;
+  const targets = resourceGraph.get(sourceResource) ?? new Set<string>();
+  resourceGraph.set(sourceResource, targets);
   const lines = file.content.split(/\r?\n/);
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? "";
@@ -427,7 +437,7 @@ async function inspectTscn(root: string, file: TextFile, findings: StaticFinding
     const pathMatch = line.match(/\bpath\s*=\s*["']([^"']+)["']/);
     if (!pathMatch?.[1]) {
       findings.push({
-        ruleId: "scene.ext_resource.path",
+        ruleId: `${ruleId}.path`,
         status: "warn",
         confidence: "heuristic",
         file: file.relativePath,
@@ -437,14 +447,15 @@ async function inspectTscn(root: string, file: TextFile, findings: StaticFinding
       });
       continue;
     }
+    targets.add(pathMatch[1]);
     await checkReference(
       findings,
       root,
       file,
       index + 1,
       pathMatch[1],
-      "scene.ext_resource",
-      "ExtResource",
+      ruleId,
+      label,
     );
   }
 }
@@ -472,12 +483,13 @@ function inspectClassNames(file: TextFile, classes: Map<string, { file: string; 
   }
 }
 
-async function pathExistsAsFile(root: string, path: string): Promise<boolean> {
+async function pathExistsAsFile(root: string, path: string): Promise<"file" | "missing" | "unknown"> {
   try {
     const safePath = await resolveSafePath(root, path);
-    return (await lstat(safePath)).isFile();
-  } catch {
-    return false;
+    return (await lstat(safePath)).isFile() ? "file" : "missing";
+  } catch (error) {
+    if (error instanceof GodoMasterError && error.code === "NOT_FOUND") return "missing";
+    return "unknown";
   }
 }
 
@@ -487,6 +499,7 @@ function createOutput(projectRoot: string, findings: StaticFinding[]): StaticAud
     findings,
     summary: { pass: 0, fail: 0, warn: 0, info: 0 },
     omittedFindingCount: 0,
+    omittedByStatus: { pass: 0, fail: 0, warn: 0, info: 0 },
     coverage: {
       filesScanned: 0,
       filesSkipped: 0,
@@ -522,23 +535,25 @@ function resultLimitWarning(retainedCount: number): StaticFinding {
 }
 
 function finalizeOutput(output: StaticAuditOutput): StaticAuditOutput {
-  const allFindings = output.findings;
+  const severityOrder: Record<StaticFinding["status"], number> = { fail: 0, warn: 1, info: 2, pass: 3 };
+  const allFindings = [...output.findings].sort(
+    (left, right) => severityOrder[left.status] - severityOrder[right.status],
+  );
+  const fullSummary = { pass: 0, fail: 0, warn: 0, info: 0 };
+  for (const finding of allFindings) fullSummary[finding.status] += 1;
+
   const limitedFindings: StaticFinding[] = [];
   let findingChars = 0;
-
   for (const finding of allFindings) {
     const size = serializedFindingSize(finding) + (limitedFindings.length > 0 ? 1 : 0);
-    if (
-      limitedFindings.length >= MAX_FINDINGS ||
-      findingChars + size + 2 > MAX_FINDING_CHARS
-    ) {
-      break;
-    }
+    if (limitedFindings.length >= MAX_FINDINGS || findingChars + size + 2 > MAX_FINDING_CHARS) break;
     limitedFindings.push(finding);
     findingChars += size;
   }
 
   const resultLimitReached = limitedFindings.length < allFindings.length;
+  const omittedByStatus = { pass: 0, fail: 0, warn: 0, info: 0 };
+  for (const finding of allFindings.slice(limitedFindings.length)) omittedByStatus[finding.status] += 1;
   if (resultLimitReached) {
     let warning = resultLimitWarning(limitedFindings.length);
     while (
@@ -548,19 +563,19 @@ function finalizeOutput(output: StaticAuditOutput): StaticAuditOutput {
     ) {
       const removed = limitedFindings.pop();
       if (!removed) break;
+      omittedByStatus[removed.status] += 1;
       findingChars -= serializedFindingSize(removed) + (limitedFindings.length > 0 ? 1 : 0);
       warning = resultLimitWarning(limitedFindings.length);
     }
     limitedFindings.push(warning);
+    fullSummary.warn += 1;
     output.stats.truncated = true;
   }
 
   output.findings = limitedFindings;
-  output.omittedFindingCount = allFindings.length - limitedFindings.length + (resultLimitReached ? 1 : 0);
-  output.summary = { pass: 0, fail: 0, warn: 0, info: 0 };
-  for (const finding of limitedFindings) {
-    output.summary[finding.status] += 1;
-  }
+  output.omittedFindingCount = omittedByStatus.pass + omittedByStatus.fail + omittedByStatus.warn + omittedByStatus.info;
+  output.omittedByStatus = omittedByStatus;
+  output.summary = fullSummary;
   output.coverage = {
     filesScanned: output.stats.filesScanned,
     filesSkipped: output.stats.filesSkipped,
@@ -592,6 +607,7 @@ export async function inspectProjectStatic(
 
   const scanned = new Set<string>();
   const referencedResources = new Set<string>();
+  const resourceGraph = new Map<string, Set<string>>();
   let projectConfig: TextFile | null = null;
   let projectSettings: ProjectSetting[] = [];
   let minimumEngineVersion: string | null = null;
@@ -618,12 +634,16 @@ export async function inspectProjectStatic(
     } catch (error) {
       output.stats.filesSkipped += 1;
       if (required) {
+        const normalized = error instanceof GodoMasterError ? error : null;
+        const missing = normalized?.code === "NOT_FOUND";
         findings.push({
-          ruleId: "project.godot",
+          ruleId: missing ? "project.godot.missing" : "project.godot",
           status: "fail",
-          confidence: "definite",
+          confidence: missing ? "definite" : "heuristic",
           file: path,
-          message: `project.godot could not be read as text: ${error instanceof Error ? error.message : String(error)}`,
+          message: missing
+            ? "Required project.godot file is missing."
+            : `project.godot could not be read as text: ${error instanceof Error ? error.message : String(error)}`,
         });
       }
       return null;
@@ -675,14 +695,6 @@ export async function inspectProjectStatic(
         message: "project.godot exists and declares the supported Godot 4 config_version 5.",
       });
     }
-  } else if (!(await pathExistsAsFile(safeRoot, "project.godot"))) {
-    findings.push({
-      ruleId: "project.godot.missing",
-      status: "fail",
-      confidence: "definite",
-      file: "project.godot",
-      message: "Required project.godot file is missing.",
-    });
   }
 
   const mainScene = findProjectSetting(projectSettings, "application", "run/main_scene");
@@ -748,23 +760,18 @@ export async function inspectProjectStatic(
 
   const gitignore = await readProjectFile(".gitignore", false);
   if (!gitignore) {
-    if (await pathExistsAsFile(safeRoot, ".gitignore")) {
-      findings.push({
-        ruleId: "project.gitignore",
-        status: "warn",
-        confidence: "definite",
-        file: ".gitignore",
-        message: ".gitignore exists but could not be inspected within the scan limits.",
-      });
-    } else {
-      findings.push({
-        ruleId: "project.gitignore.missing",
-        status: "warn",
-        confidence: "definite",
-        file: ".gitignore",
-        message: ".gitignore is missing; generated Godot files may be committed accidentally.",
-      });
-    }
+    const exists = await pathExistsAsFile(safeRoot, ".gitignore");
+    findings.push({
+      ruleId: "project.gitignore",
+      status: "warn",
+      confidence: exists === "missing" ? "definite" : "heuristic",
+      file: ".gitignore",
+      message: exists === "file"
+        ? ".gitignore exists but could not be inspected within the scan limits."
+        : exists === "unknown"
+          ? ".gitignore could not be inspected because the path is inaccessible; presence is unknown."
+          : ".gitignore is missing; generated Godot files may be committed accidentally.",
+    });
   } else {
     const patterns = new Set(
       gitignore.content
@@ -793,12 +800,14 @@ export async function inspectProjectStatic(
     const exists = await pathExistsAsFile(safeRoot, "export_presets.cfg");
     findings.push({
       ruleId: "project.export_presets",
-      status: exists ? "warn" : "info",
-      confidence: "definite",
+      status: exists === "missing" ? "info" : "warn",
+      confidence: exists === "unknown" ? "heuristic" : "definite",
       file: "export_presets.cfg",
-      message: exists
+      message: exists === "file"
         ? "export_presets.cfg exists but could not be inspected within the scan limits."
-        : "No export_presets.cfg found; export validation is not available.",
+        : exists === "unknown"
+          ? "export_presets.cfg could not be inspected because the path is inaccessible; presence is unknown."
+          : "No export_presets.cfg found; export validation is not available.",
     });
   } else {
     const presetSections = new Set(
@@ -836,16 +845,13 @@ export async function inspectProjectStatic(
       collectResourceReferences(file, referencedResources);
       const extension = extname(file.path).toLowerCase();
       if (extension === ".gd") {
-        await inspectGdscript(safeRoot, file, findings);
+        await inspectGdscript(safeRoot, file, findings, resourceGraph);
         inspectClassNames(file, classes, findings);
         const code = maskGdscriptNonCode(file.content).codeMask;
         for (const api of versionApis) {
           const match = code.match(api.pattern);
           if (!match || match.index === undefined) continue;
-          const minimum = parseVersion(api.minimumVersion);
-          const compatible = minimum !== null
-            && exactEngineVersion !== null
-            && compareVersions(exactEngineVersion.version, minimum) >= 0;
+          const compatible = exactEngineVersion !== null && versionSupports(exactEngineVersion.label, api.minimumVersion) === true;
           const unknownVersionMessage = `${api.api} requires Godot ${api.minimumVersion}+; an exact engineVersion was not supplied${engineVersion !== undefined ? " or was invalid" : ""}.${
             minimumEngineVersion
               ? ` application/config/features=${minimumEngineVersion} is only the project minimum/target version and was not used as the engine version.`
@@ -866,7 +872,9 @@ export async function inspectProjectStatic(
           });
         }
       } else if (extension === ".tscn") {
-        await inspectTscn(safeRoot, file, findings);
+        await inspectTscn(safeRoot, file, findings, resourceGraph);
+      } else if (extension === ".tres") {
+        await inspectTscn(safeRoot, file, findings, resourceGraph, "resource.ext_resource", "External resource");
       } else if (extension === ".gdshader" || extension === ".shader") {
         const match = maskShaderNonCode(file.content).match(/^\s*shader_type\s+fog\s*;/m);
         if (match && match.index !== undefined) {
@@ -875,8 +883,21 @@ export async function inspectProjectStatic(
       }
     }
 
+    const reachableResources = new Set<string>();
+    const pendingResources: string[] = [];
+    if (mainScene?.value) pendingResources.push(mainScene.value);
+    for (const autoload of autoloads) pendingResources.push(autoload.value.replace(/^\*/, ""));
+    while (pendingResources.length > 0) {
+      const current = pendingResources.pop();
+      if (!current || reachableResources.has(current)) continue;
+      reachableResources.add(current);
+      for (const target of resourceGraph.get(current) ?? []) pendingResources.push(target);
+    }
+
     for (const fogShader of fogShaders) {
-      const referenced = referencedResources.has(`res://${fogShader.file.relativePath}`);
+      const shaderResource = `res://${fogShader.file.relativePath}`;
+      const referenced = referencedResources.has(shaderResource);
+      const reachable = reachableResources.has(shaderResource);
       const finding: StaticFinding = {
         ruleId: "renderer.shader_fog",
         status: "info",
@@ -886,17 +907,20 @@ export async function inspectProjectStatic(
         message: "Fog shader found, but no static resource reference proves it is used; renderer compatibility was not enforced.",
         evidence: `rendering_method=${renderer ?? "unknown"}`,
       };
-      if (referenced && renderer === "forward_plus") {
+      if (referenced && !reachable) {
+        finding.status = "warn";
+        finding.message = "Fog shader is referenced, but reachability from the main scene or autoloads was not proven; renderer compatibility was not enforced.";
+      } else if (reachable && renderer === "forward_plus") {
         finding.status = "pass";
         finding.confidence = "documented";
-        finding.message = "Custom fog shader is compatible with the Forward+ renderer.";
-      } else if (referenced && (renderer === "mobile" || renderer === "gl_compatibility")) {
+        finding.message = "Reachable custom fog shader is compatible with the Forward+ renderer.";
+      } else if (reachable && (renderer === "mobile" || renderer === "gl_compatibility")) {
         finding.status = "fail";
         finding.confidence = "documented";
         finding.message = `shader_type fog requires Forward+, but the project renderer is ${renderer}.`;
-      } else if (referenced) {
+      } else if (reachable) {
         finding.status = "warn";
-        finding.message = "Fog shader is referenced, but renderer/rendering_method is missing or unrecognized; Forward+ compatibility cannot be verified.";
+        finding.message = "Fog shader is reachable, but renderer/rendering_method is missing or unrecognized; Forward+ compatibility cannot be verified.";
       }
       findings.push(finding);
     }

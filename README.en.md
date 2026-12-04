@@ -56,14 +56,14 @@ The first command registers this repository as a marketplace. The second install
 Pin the current release tag:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
-  | bash -s -- --ref v2.2.0
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
+  | bash -s -- --ref v2.3.0
 ```
 
 Pin a full commit SHA:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
   | bash -s -- --ref <full-commit-sha>
 ```
 
@@ -79,12 +79,12 @@ Examples:
 
 ```bash
 # Check the installation status for the pinned tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
-  | bash -s -- --ref v2.2.0 --check
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
+  | bash -s -- --ref v2.3.0 --check
 
 # Force reinstall the pinned tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
-  | bash -s -- --ref v2.2.0 --force
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
+  | bash -s -- --ref v2.3.0 --force
 ```
 
 ### Manual Copy
@@ -203,8 +203,9 @@ The repository does not include an active `.mcp.json` and does not enable MCP au
 | `godomaster_inspect_project_static` | Perform read-only static checks on a Godot project |
 | `godomaster_plan_acceptance` | Build an acceptance plan from canonical checklists |
 | `godomaster_generate_code` | Return a code template with source and constraints without writing files |
+| `godomaster_refresh_index` | Atomically refresh the in-memory canonical index without writing files |
 
-The MCP exposes catalog, version, version-gates, reference, full-reference, section-reference, and checklist resources, plus intake, implement-with-evidence, review-change, and acceptance-report prompts. `godomaster_get_reference` supports `overview`, `checklist`, `section`, and `full`; static-audit clients should prefer `coverage`, while the duplicate `stats` fields are deprecated but retained for compatibility. Every successful tool response guarantees `schemaVersion: 1`, `structuredContent` matching its advertised output schema, and equivalent JSON text. Code templates are GDScript-oriented. After editing canonical references, restart the MCP process or refresh the index fingerprint. Both detect and static inspection are read-only prechecks, not substitutes for Godot parser, import, runtime, test, or export validation.
+The MCP exposes catalog, version, version-gates, reference, full-reference, section-reference, and checklist resources, plus intake, implement-with-evidence, review-change, and acceptance-report prompts. `godomaster_get_reference` supports `overview`, `checklist`, `section`, and `full`; static-audit clients should prefer `coverage`, while the duplicate `stats` fields are deprecated but retained for compatibility. Static-audit `summary` and `omittedByStatus` are computed before truncation, so serious failures cannot be silently hidden by the result limit. Every successful tool response guarantees `schemaVersion: 1`, `structuredContent` matching its advertised output schema, and equivalent JSON text; failures return `isError: true` with a stable error code. Code templates are GDScript-oriented. Index, templates, and aliases share one snapshot; call `godomaster_refresh_index` to atomically refresh after canonical content changes. Both detect and static inspection are read-only prechecks, not substitutes for Godot parser, import, runtime, test, or export validation.
 
 ## Testing
 

@@ -2,7 +2,8 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { ServerConfig } from "./config.js";
 import { resolveProjectRoot } from "./config.js";
-import { buildIndex } from "./index/build-index.js";
+import { IndexStore } from "./index-store.js";
+import { errorPayload, GodoMasterError } from "./errors.js";
 import { catalog } from "./tools/catalog.js";
 import { searchKnowledge } from "./tools/search-knowledge.js";
 import { getReference } from "./tools/get-reference.js";
@@ -15,6 +16,7 @@ import { registerResources } from "./resources/register-resources.js";
 import {
   acceptancePlanOutputSchema,
   catalogOutputSchema,
+  indexRefreshOutputSchema,
   generatedCodeOutputSchema,
   godotDetectionOutputSchema,
   referenceOutputSchema,
@@ -39,9 +41,8 @@ function textResult(data: unknown) {
 }
 
 function errorResult(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
   return {
-    content: [{ type: "text" as const, text: `GodoMaster MCP error: ${message}` }],
+    content: [{ type: "text" as const, text: JSON.stringify(errorPayload(error), null, 2) }],
     isError: true,
   };
 }
@@ -54,12 +55,43 @@ async function guarded(data: () => unknown | Promise<unknown>) {
   }
 }
 
+function normalizeSdkToolErrors(server: McpServer): void {
+  const protocol = server.server;
+  const setRequestHandler = protocol.setRequestHandler.bind(protocol);
+  protocol.setRequestHandler = ((method: string, handler: unknown) => {
+    if (method !== "tools/call" || typeof handler !== "function") {
+      return (setRequestHandler as (...args: unknown[]) => unknown)(method, handler);
+    }
+    return (setRequestHandler as (...args: unknown[]) => unknown)(method, async (request: unknown, context: unknown) => {
+      const result = await (handler as (request: unknown, context: unknown) => Promise<unknown>)(request, context);
+      if (typeof result !== "object" || result === null || !("isError" in result) || result.isError !== true) {
+        return result;
+      }
+      const content = "content" in result && Array.isArray(result.content) ? result.content : [];
+      const message = content
+        .filter((item) => typeof item === "object" && item !== null && "type" in item && item.type === "text" && "text" in item)
+        .map((item) => String(item.text))
+        .join("\n");
+      try {
+        const existing = JSON.parse(message) as { schemaVersion?: unknown; error?: unknown };
+        if (existing.schemaVersion === 1 && existing.error) return result;
+      } catch {
+        // SDK validation errors are plain text and are normalized below.
+      }
+      return errorResult(new GodoMasterError(message, {
+        code: /output validation/i.test(message) ? "INTERNAL_ERROR" : "INVALID_INPUT",
+      }));
+    });
+  }) as typeof protocol.setRequestHandler;
+}
+
 export async function createServer(config: ServerConfig): Promise<McpServer> {
-  const index = await buildIndex(config.skillRoot);
+  const indexStore = await IndexStore.create({ skillRoot: config.skillRoot });
   const server = new McpServer({
     name: "godomaster",
-    version: index.release.version,
+    version: indexStore.get().release.version,
   });
+  normalizeSdkToolErrors(server);
 
   server.registerTool(
     "godomaster_catalog",
@@ -73,7 +105,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
       outputSchema: catalogOutputSchema,
       annotations: readOnlyAnnotations,
     },
-    (input) => guarded(() => catalog(index, input)),
+    (input) => guarded(async () => catalog(indexStore.get(), input, (await indexStore.status()).stale)),
   );
 
   server.registerTool(
@@ -91,7 +123,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
       outputSchema: searchOutputSchema,
       annotations: readOnlyAnnotations,
     },
-    (input) => guarded(() => searchKnowledge(index, input)),
+    (input) => guarded(() => searchKnowledge(indexStore.get(), input)),
   );
 
   server.registerTool(
@@ -109,7 +141,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
       outputSchema: referenceOutputSchema,
       annotations: readOnlyAnnotations,
     },
-    (input) => guarded(() => getReference(index, input)),
+    (input) => guarded(() => getReference(indexStore.get(), input)),
   );
 
   server.registerTool(
@@ -124,7 +156,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
       outputSchema: versionInfoOutputSchema,
       annotations: readOnlyAnnotations,
     },
-    (input) => guarded(() => getVersionInfo(index, input)),
+    (input) => guarded(() => getVersionInfo(indexStore.get(), input)),
   );
 
   server.registerTool(
@@ -146,7 +178,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
       return detectGodot(input, {
         projectRoot,
         godotPath: config.godotPath,
-        index,
+        index: indexStore.get(),
       });
     }),
   );
@@ -165,7 +197,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
     },
     (input) => guarded(async () => {
       const projectRoot = resolveProjectRoot(input.projectRoot, config);
-      return inspectProjectStatic(projectRoot, index, input.engineVersion);
+      return inspectProjectStatic(projectRoot, indexStore.get(), input.engineVersion);
     }),
   );
 
@@ -185,7 +217,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
       outputSchema: acceptancePlanOutputSchema,
       annotations: readOnlyAnnotations,
     },
-    (input) => guarded(() => planAcceptance(index, input)),
+    (input) => guarded(() => planAcceptance(indexStore.get(), input)),
   );
 
   server.registerTool(
@@ -199,10 +231,22 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
       outputSchema: generatedCodeOutputSchema,
       annotations: readOnlyAnnotations,
     },
-    (input) => guarded(() => generateCode(input.templateId, index)),
+    (input) => guarded(() => generateCode(input.templateId, indexStore.get())),
   );
 
-  registerResources(server, index);
+  server.registerTool(
+    "godomaster_refresh_index",
+    {
+      title: "Refresh GodoMaster Index",
+      description: "Atomically rebuild the in-memory canonical index after skill, template, or alias changes. Does not write files or invoke Godot.",
+      inputSchema: z.object({}),
+      outputSchema: indexRefreshOutputSchema,
+      annotations: readOnlyAnnotations,
+    },
+    () => guarded(async () => ({ refreshed: true, index: await indexStore.refresh() })),
+  );
+
+  registerResources(server, indexStore);
 
   server.registerPrompt(
     "godomaster_intake",

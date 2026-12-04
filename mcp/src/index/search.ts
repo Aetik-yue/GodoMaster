@@ -89,13 +89,14 @@ function countOccurrences(value: string, term: string): number {
   return count;
 }
 
-function expandQuery(query: string): { terms: string[]; aliasesUsed: string[] } {
+function expandQuery(query: string, searchAliases: SkillIndex["searchAliases"]): { terms: string[]; aliasesUsed: string[] } {
   const normalizedQuery = query.trim().toLowerCase();
   const originalTerms = tokenize(query);
   const terms = [...originalTerms];
   const aliasesUsed: string[] = [];
 
-  const aliases = loadSearchAliases().aliases;
+  const aliases = searchAliases.aliases;
+
 
   for (const [alias, targets] of Object.entries(aliases)) {
     const isCjk = /\p{Script=Han}/u.test(alias);
@@ -270,7 +271,7 @@ export function searchKnowledge(
   input: SearchKnowledgeInput,
 ): SearchOutput {
   const query = input.query.trim();
-  const { terms } = expandQuery(query);
+  const { terms } = expandQuery(query, index.searchAliases);
   const referenceFilter = input.referenceIds ? new Set(input.referenceIds) : null;
   const typeFilter = input.contentTypes ? new Set<SearchContentType>(input.contentTypes) : null;
   const matches: Array<SearchResult & { order: number }> = [];

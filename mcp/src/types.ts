@@ -91,11 +91,29 @@ export interface Capability {
   sourceLine: number;
 }
 
+export interface ReviewedCodeTemplate extends CodeTemplate {
+  reviewer: string;
+  reviewedAt: string;
+  reviewedSourceHash: string | string[];
+}
+
+export interface SearchAliases {
+  version: number;
+  aliases: Record<string, string[]>;
+}
+
 export interface SkillIndex {
   release: ReleaseInfo;
   references: ReferenceDoc[];
   routes: RouteInfo[];
   capabilities: Capability[];
+  templates: ReviewedCodeTemplate[];
+  searchAliases: SearchAliases;
+  freshness: {
+    builtAt: string;
+    sourceFileCount: number;
+    sourceFingerprint: string;
+  };
   warnings: string[];
   stats: {
     referenceCount: number;
@@ -147,6 +165,12 @@ export interface StaticAuditOutput {
     info: number;
   };
   omittedFindingCount: number;
+  omittedByStatus: {
+    pass: number;
+    fail: number;
+    warn: number;
+    info: number;
+  };
   coverage: {
     filesScanned: number;
     filesSkipped: number;

@@ -19,6 +19,9 @@ function emptyIndex(): SkillIndex {
     references: [],
     routes: [],
     capabilities: [],
+    templates: [],
+    searchAliases: { version: 1, aliases: {} },
+    freshness: { builtAt: "2026-01-01T00:00:00.000Z", sourceFileCount: 0, sourceFingerprint: "test" },
     warnings: [],
     stats: { referenceCount: 0, checklistItemCount: 0, codeBlockCount: 0, indexHash: "test" },
   };
@@ -43,12 +46,17 @@ function findingIds(output: Awaited<ReturnType<typeof inspectProjectStatic>>): s
 function assertSummaryMatchesFindings(
   output: Awaited<ReturnType<typeof inspectProjectStatic>>,
 ): void {
-  const expected = { pass: 0, fail: 0, warn: 0, info: 0 };
-  for (const finding of output.findings) expected[finding.status] += 1;
-  assert.deepEqual(output.summary, expected);
+  const retained = { pass: 0, fail: 0, warn: 0, info: 0 };
+  for (const finding of output.findings) retained[finding.status] += 1;
+  assert.deepEqual(output.summary, {
+    pass: retained.pass + output.omittedByStatus.pass,
+    fail: retained.fail + output.omittedByStatus.fail,
+    warn: retained.warn + output.omittedByStatus.warn,
+    info: retained.info + output.omittedByStatus.info,
+  });
   assert.equal(
-    Object.values(output.summary).reduce((total, count) => total + count, 0),
-    output.findings.length,
+    Object.values(output.omittedByStatus).reduce((total, count) => total + count, 0),
+    output.omittedFindingCount,
   );
 }
 
@@ -86,6 +94,27 @@ test("static audit reports missing project, main scene, autoload, preload, and E
   assert.equal(output.coverage.resultLimitReached, false);
   assert.equal(output.execution.godotInvoked, false);
   assert.equal(output.execution.testsRun, false);
+});
+
+test("static audit checks tres, ResourceLoader, and export_file resource references", async (t) => {
+  const root = await makeProject(t);
+  await put(root, "project.godot", "config_version=5\n");
+  await put(
+    root,
+    "resources/missing.tres",
+    '[gd_resource type="Resource" format=3]\n\n[ext_resource type="Script" path="res://scripts/missing.gd" id="1"]\n',
+  );
+  await put(
+    root,
+    "scripts/loader.gd",
+    'const scene = ResourceLoader.load("res://scenes/missing.tscn")\n# @export_file("res://art/commented.png") var ignored: Texture2D\n@export_file("res://art/missing.png") var texture: Texture2D\n',
+  );
+
+  const output = await inspectProjectStatic(root, emptyIndex(), "4.4");
+  assert.ok(findingIds(output).includes("resource.ext_resource.missing"));
+  assert.ok(findingIds(output).includes("resource.load.missing"));
+  assert.ok(findingIds(output).includes("resource.export_file.missing"));
+  assert.equal(output.findings.some((finding) => finding.evidence === "res://art/commented.png"), false);
 });
 
 test("static audit reports a missing project.godot without throwing", async (t) => {
@@ -168,14 +197,22 @@ test("static audit detects duplicate class_name declarations but ignores comment
 
 test("static audit enforces fog renderer compatibility only when shader use is proven", async (t) => {
   const root = await makeProject(t);
-  await put(root, "project.godot", 'config_version=5\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n');
+  await put(root, "project.godot", 'config_version=5\n\n[application]\nrun/main_scene="res://scenes/fog.tscn"\n\n[autoload]\nExample="*res://scripts/example.gd"\n\n[rendering]\nrenderer/rendering_method="gl_compatibility"\n');
   await put(root, "shaders/fog.gdshader", "shader_type spatial;\nrender_mode unshaded;\n");
   await put(root, "shaders/custom_fog.gdshader", "shader_type fog;\n\nvoid fog():\n    ALBEDO = vec3(0.8);\n");
   await put(root, "shaders/unused_fog.gdshader", "shader_type fog;\n\nvoid fog():\n    ALBEDO = vec3(0.2);\n");
+  await put(root, "shaders/orphan_fog.gdshader", "shader_type fog;\n\nvoid fog():\n    ALBEDO = vec3(0.4);\n");
+  await put(root, "shaders/string_fog.gdshader", "shader_type fog;\n\nvoid fog():\n    ALBEDO = vec3(0.6);\n");
+  await put(root, "scripts/example.gd", 'extends Node\nconst EXAMPLE := "res://shaders/string_fog.gdshader"\n');
   await put(
     root,
     "scenes/fog.tscn",
     '[gd_scene format=3]\n\n[ext_resource type="Shader" path="res://shaders/custom_fog.gdshader" id="1"]\n',
+  );
+  await put(
+    root,
+    "scenes/orphan.tscn",
+    '[gd_scene format=3]\n\n[ext_resource type="Shader" path="res://shaders/orphan_fog.gdshader" id="1"]\n',
   );
 
   const compatibility = await inspectProjectStatic(root, emptyIndex(), "4.4");
@@ -189,8 +226,18 @@ test("static audit enforces fog renderer compatibility only when shader use is p
   );
   assert.equal(unused?.status, "info");
   assert.match(unused?.message ?? "", /no static resource reference proves it is used/);
+  const orphan = compatibility.findings.find(
+    (finding) => finding.ruleId === "renderer.shader_fog" && finding.file === "shaders/orphan_fog.gdshader",
+  );
+  assert.equal(orphan?.status, "warn");
+  assert.match(orphan?.message ?? "", /reachability/);
+  const stringOnly = compatibility.findings.find(
+    (finding) => finding.ruleId === "renderer.shader_fog" && finding.file === "shaders/string_fog.gdshader",
+  );
+  assert.equal(stringOnly?.status, "warn");
+  assert.match(stringOnly?.message ?? "", /reachability/);
 
-  await put(root, "project.godot", 'config_version=5\n\n[rendering]\nrenderer/rendering_method="forward_plus"\n');
+  await put(root, "project.godot", 'config_version=5\n\n[application]\nrun/main_scene="res://scenes/fog.tscn"\n\n[autoload]\nExample="*res://scripts/example.gd"\n\n[rendering]\nrenderer/rendering_method="forward_plus"\n');
   const forward = await inspectProjectStatic(root, emptyIndex(), "4.4");
   assert.equal(
     forward.findings.find(
@@ -202,7 +249,7 @@ test("static audit enforces fog renderer compatibility only when shader use is p
 
 test("static audit does not assume Forward+ when the renderer is unknown", async (t) => {
   const root = await makeProject(t);
-  await put(root, "project.godot", "config_version=5\n");
+  await put(root, "project.godot", 'config_version=5\n\n[application]\nrun/main_scene="res://scenes/fog.tscn"\n');
   await put(root, "shaders/custom_fog.gdshader", "shader_type fog;\n\nvoid fog():\n    ALBEDO = vec3(0.8);\n");
   await put(
     root,
@@ -263,6 +310,9 @@ test("static audit includes the result-limit warning inside the 500-finding cap"
   assert.equal(output.coverage.resultLimitReached, true);
   assert.equal(output.coverage.truncated, true);
   assert.equal(output.stats.truncated, true);
+  assert.equal(output.summary.fail, 510);
+  assert.ok(output.omittedByStatus.fail > 0);
+  assert.equal(output.findings[0]?.status, "fail");
   assertSummaryMatchesFindings(output);
 });
 
@@ -284,6 +334,7 @@ test("static audit character budget includes the result-limit warning", async (t
   assert.equal(output.coverage.resultLimitReached, true);
   assert.equal(output.coverage.truncated, true);
   assert.ok(JSON.stringify(output.findings).length <= 24_000);
+  assert.ok(output.omittedByStatus.warn > 0);
   assertSummaryMatchesFindings(output);
 });
 

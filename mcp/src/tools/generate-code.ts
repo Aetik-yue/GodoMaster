@@ -1,16 +1,13 @@
 import { readFileSync } from "node:fs";
 import { sha256 } from "../index/markdown.js";
-import type { CodeBlock, CodeTemplate, GeneratedCode, ReferenceDoc, Section, SkillIndex } from "../types.js";
+import { parseGodotVersion } from "../godot/version.js";
+import type { CodeBlock, CodeTemplate, GeneratedCode, ReferenceDoc, ReviewedCodeTemplate, Section, SkillIndex } from "../types.js";
+
+export type { ReviewedCodeTemplate } from "../types.js";
 
 interface TemplateFile {
   schemaVersion: number;
   templates: ReviewedCodeTemplate[];
-}
-
-export interface ReviewedCodeTemplate extends CodeTemplate {
-  reviewer: string;
-  reviewedAt: string;
-  reviewedSourceHash: string | string[];
 }
 
 export interface ReviewedGeneratedCode extends GeneratedCode {
@@ -56,7 +53,7 @@ function loadTemplates(url: URL = DEFAULT_TEMPLATE_URL): ReviewedCodeTemplate[] 
           ))) ||
       (template.includeAllCodeBlocks !== undefined && typeof template.includeAllCodeBlocks !== "boolean") ||
       (template.minimumVersion !== null &&
-        (typeof template.minimumVersion !== "string" || !/^\d+\.\d+/.test(template.minimumVersion))) ||
+        (typeof template.minimumVersion !== "string" || !parseGodotVersion(template.minimumVersion))) ||
       !Array.isArray(template.constraints) ||
       !template.constraints.every((item) => typeof item === "string") ||
       !Array.isArray(template.dependencies) ||
@@ -196,7 +193,7 @@ function formatSourceComment(
 }
 
 export function generateCode(templateId: string, index: SkillIndex): ReviewedGeneratedCode {
-  const template = listReviewedCodeTemplates().find((candidate) => candidate.id === templateId);
+  const template = index.templates.find((candidate) => candidate.id === templateId);
   if (!template) throw new Error(`Unknown code template: ${templateId}`);
 
   const reference = resolveReference(index, template.sourceReference);

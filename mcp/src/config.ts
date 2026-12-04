@@ -1,6 +1,7 @@
 import { realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { GodoMasterError } from "./errors.js";
 
 export interface ServerConfig {
   skillRoot: string;
@@ -46,6 +47,7 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ServerConfi
   const projectRoot = configuredProjectRoot
     ? existingDirectory(configuredProjectRoot, "GodoMaster project root")
     : null;
+  if (projectRoot) assertAllowedProjectRoot(projectRoot);
   const configuredGodotPath = env.GODOMASTER_GODOT_PATH;
   const godotPath = configuredGodotPath
     ? existingFile(configuredGodotPath, "GodoMaster Godot path")
@@ -68,6 +70,16 @@ function isInsideRoot(root: string, candidate: string): boolean {
   return rel === "" || (!rel.startsWith(`..${sep}`) && rel !== ".." && !isAbsolute(rel));
 }
 
+function assertAllowedProjectRoot(path: string): void {
+  const segments = path.split(/[\\/]+/).filter(Boolean);
+  for (const segment of segments) {
+    const folded = segment.toLowerCase();
+    if ([".git", ".godot", "node_modules"].includes(folded) || /^\.env(?:\.|$)/.test(folded)) {
+      throw new GodoMasterError(`Blocked project root segment: ${segment}`, { code: "PATH_FORBIDDEN" });
+    }
+  }
+}
+
 export function resolveProjectRoot(explicitPath: string | undefined, config: ServerConfig): string {
   const selected = explicitPath || config.projectRoot;
   if (!selected) {
@@ -77,6 +89,7 @@ export function resolveProjectRoot(explicitPath: string | undefined, config: Ser
     throw new Error("Project root must be an absolute path.");
   }
   const resolved = existingDirectory(selected, "Project root");
+  assertAllowedProjectRoot(resolved);
   const configuredRoot = config.projectRoot
     ? existingDirectory(config.projectRoot, "Configured project root")
     : null;

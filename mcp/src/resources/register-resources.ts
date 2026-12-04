@@ -3,6 +3,7 @@ import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
 import { getReference } from "../index/get-reference.js";
 import { getVersionInfo } from "../index/versions.js";
 import { catalog } from "../tools/catalog.js";
+import type { IndexStore } from "../index-store.js";
 import type { ReferenceResourceOutput, SkillIndex } from "../types.js";
 
 function sha256(content: string): string {
@@ -67,31 +68,31 @@ export function readReferenceResource(
   };
 }
 
-export function registerResources(server: McpServer, index: SkillIndex): void {
+export function registerResources(server: McpServer, indexStore: IndexStore): void {
   server.registerResource(
     "GodoMaster Catalog",
     "godomaster://catalog",
     { title: "GodoMaster Catalog", mimeType: "application/json", description: "Reference and capability catalog." },
-    async (uri) => jsonResource(uri, withSchemaVersion(catalog(index))),
+    async (uri) => jsonResource(uri, withSchemaVersion(catalog(indexStore.get(), {}, (await indexStore.status()).stale))),
   );
 
   server.registerResource(
     "GodoMaster Version",
     "godomaster://version",
     { title: "GodoMaster Version", mimeType: "application/json", description: "Release and validation evidence." },
-    async (uri) => jsonResource(uri, withSchemaVersion(getVersionInfo(index))),
+    async (uri) => jsonResource(uri, withSchemaVersion(getVersionInfo(indexStore.get()))),
   );
 
   server.registerResource(
     "GodoMaster Version Gates",
     "godomaster://version-gates",
     { title: "GodoMaster Version Gates", mimeType: "application/json", description: "Godot version compatibility gates." },
-    async (uri) => jsonResource(uri, withSchemaVersion({ capabilities: index.capabilities })),
+    async (uri) => jsonResource(uri, withSchemaVersion({ capabilities: indexStore.get().capabilities })),
   );
 
   const overviewTemplate = new ResourceTemplate("godomaster://reference/{id}", {
     list: async () => ({
-      resources: index.references.map((reference) => ({
+      resources: indexStore.get().references.map((reference) => ({
         uri: `godomaster://reference/${reference.id}`,
         name: reference.title,
         description: reference.description,
@@ -105,14 +106,14 @@ export function registerResources(server: McpServer, index: SkillIndex): void {
     { title: "GodoMaster Reference Overview", mimeType: "text/markdown", description: "Canonical reference overview." },
     async (uri, variables) => {
       const id = String(variables.id ?? "");
-      const data = getReference(index, { referenceId: id, part: "overview" });
+      const data = getReference(indexStore.get(), { referenceId: id, part: "overview" });
       return { contents: [{ uri: uri.href, mimeType: "text/markdown", text: data.content }] };
     },
   );
 
   const fullTemplate = new ResourceTemplate("godomaster://reference/{id}/full", {
     list: async () => ({
-      resources: index.references.map((reference) => ({
+      resources: indexStore.get().references.map((reference) => ({
         uri: `godomaster://reference/${reference.id}/full`,
         name: `${reference.title} Full Text`,
         description: `Complete canonical document (${reference.lineCount} lines).`,
@@ -126,7 +127,7 @@ export function registerResources(server: McpServer, index: SkillIndex): void {
     { title: "GodoMaster Reference Full Text", mimeType: "application/json", description: "Complete, untruncated canonical reference." },
     async (uri, variables) => {
       const id = String(variables.id ?? "");
-      return jsonResource(uri, withSchemaVersion(readReferenceResource(index, id, "full")));
+      return jsonResource(uri, withSchemaVersion(readReferenceResource(indexStore.get(), id, "full")));
     },
   );
 
@@ -140,13 +141,13 @@ export function registerResources(server: McpServer, index: SkillIndex): void {
     async (uri, variables) => {
       const id = String(variables.id ?? "");
       const sectionId = String(variables.sectionId ?? "");
-      return jsonResource(uri, withSchemaVersion(readReferenceResource(index, id, "section", sectionId)));
+      return jsonResource(uri, withSchemaVersion(readReferenceResource(indexStore.get(), id, "section", sectionId)));
     },
   );
 
   const checklistTemplate = new ResourceTemplate("godomaster://checklists/{id}", {
     list: async () => ({
-      resources: index.references.map((reference) => ({
+      resources: indexStore.get().references.map((reference) => ({
         uri: `godomaster://checklists/${reference.id}`,
         name: `${reference.title} Checklist`,
         description: `${reference.checklist.length} acceptance items.`,
@@ -160,7 +161,7 @@ export function registerResources(server: McpServer, index: SkillIndex): void {
     { title: "GodoMaster Checklist", mimeType: "application/json", description: "Canonical acceptance checklist." },
     async (uri, variables) => {
       const id = String(variables.id ?? "");
-      const reference = referenceOrThrow(index, id);
+      const reference = referenceOrThrow(indexStore.get(), id);
       return jsonResource(uri, withSchemaVersion({
         referenceId: reference.id,
         sourceContentHash: reference.contentHash,

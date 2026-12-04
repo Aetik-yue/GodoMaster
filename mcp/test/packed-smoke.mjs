@@ -43,11 +43,18 @@ async function main() {
   const skillDir = resolve(skillArg);
   await assertDirectory(packageDir, "Installed package");
   await assertDirectory(skillDir, "Canonical skill");
-  const serverEntry = join(packageDir, "dist", "index.js");
-  await lstat(serverEntry);
-
   const packageJson = JSON.parse(await readFile(join(packageDir, "package.json"), "utf8"));
   assert.equal(typeof packageJson.version, "string");
+  assert.equal(packageJson.bin?.["godomaster-mcp"], "dist/index.js");
+  const serverEntry = resolve(packageDir, packageJson.bin["godomaster-mcp"]);
+  await lstat(serverEntry);
+  for (const required of ["data/templates.json", "data/search-aliases.json", "README.md", "LICENSE"]) {
+    await lstat(join(packageDir, required));
+  }
+  const packageEntries = await readdir(packageDir);
+  for (const entry of packageEntries) {
+    assert.ok(["dist", "data", "README.md", "LICENSE", "package.json", "node_modules"].includes(entry), `Unexpected package entry: ${entry}`);
+  }
 
   const unrelatedRoot = await mkdtemp(join(tmpdir(), "godomaster packed 无关 cwd "));
   const projectRoot = join(unrelatedRoot, "项目 project");
@@ -81,6 +88,7 @@ async function main() {
   const stdout = createInterface({ input: child.stdout });
   const pending = new Map();
   let stderr = "";
+  let stdoutPollution = null;
   let nextId = 1;
   child.stderr.setEncoding("utf8");
   child.stderr.on("data", (chunk) => {
@@ -91,6 +99,7 @@ async function main() {
     try {
       message = JSON.parse(line);
     } catch {
+      stdoutPollution ??= line;
       return;
     }
     if (message.id === undefined || !pending.has(message.id)) return;
@@ -151,10 +160,16 @@ async function main() {
     const names = tools.tools.map((tool) => tool.name);
     for (const expected of [
       "godomaster_catalog",
-      "godomaster_get_version_info",
+      "godomaster_search_knowledge",
       "godomaster_get_reference",
+      "godomaster_get_version_info",
       "godomaster_detect_godot",
+      "godomaster_inspect_project_static",
+      "godomaster_plan_acceptance",
+      "godomaster_generate_code",
+      "godomaster_refresh_index",
     ]) assert.ok(names.includes(expected), `Missing tool: ${expected}`);
+    assert.equal(names.length, 9);
 
     const catalog = structured(await request("tools/call", {
       name: "godomaster_catalog",
@@ -172,6 +187,49 @@ async function main() {
       arguments: {},
     }));
     assert.equal(version.release.version, packageJson.version);
+    assert.equal(catalog.freshness.stale, false);
+
+    const search = structured(await request("tools/call", {
+      name: "godomaster_search_knowledge",
+      arguments: { query: "存档", limit: 3 },
+    }));
+    assert.ok(search.results.length > 0);
+
+    const audit = structured(await request("tools/call", {
+      name: "godomaster_inspect_project_static",
+      arguments: { projectRoot, engineVersion: "4.4" },
+    }));
+    assert.equal(audit.execution.godotInvoked, false);
+    assert.equal(audit.summary.fail, 0);
+    assert.equal(audit.omittedFindingCount, 0);
+
+    const acceptance = structured(await request("tools/call", {
+      name: "godomaster_plan_acceptance",
+      arguments: {
+        task: "Verify packed save helpers",
+        primaryReference: "14-godot-file-io",
+        companionReferences: ["17-godot-testing"],
+        engineVersion: "4.4",
+        validationDepth: "unit",
+      },
+    }));
+    assert.ok(acceptance.acceptanceItems.length > 0);
+    assert.ok(acceptance.acceptanceItems.every((item) => item.status === "pending"));
+
+    const generated = structured(await request("tools/call", {
+      name: "godomaster_generate_code",
+      arguments: { templateId: "health-component" },
+    }));
+    assert.match(generated.code, /class_name HealthComponent/);
+    assert.equal(generated.written, false);
+
+    const refreshed = structured(await request("tools/call", {
+      name: "godomaster_refresh_index",
+      arguments: {},
+    }));
+    assert.equal(refreshed.refreshed, true);
+    assert.equal(refreshed.index.stale, false);
+    assert.match(refreshed.index.indexHash, /^[a-f0-9]{64}$/);
 
     const fullReference = await request("resources/read", {
       uri: "godomaster://reference/14-godot-file-io/full",
@@ -205,6 +263,7 @@ async function main() {
     assert.equal(detection.engine.godotInvoked, false);
     assert.equal(detection.projectCodeExecuted, false);
     assert.equal(detection.projectFilesWrittenByServer, false);
+    assert.equal(stdoutPollution, null, `Non-JSON stdout line: ${stdoutPollution}`);
   } finally {
     try {
       child.stdin.end();

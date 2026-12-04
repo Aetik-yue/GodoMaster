@@ -96,6 +96,21 @@ const releaseSchema = z.object({
   limitations: stringArray,
 });
 
+export const indexRefreshOutputSchema = z.object({
+  schemaVersion,
+  refreshed: z.literal(true),
+  index: z.object({
+    releaseVersion: z.string(),
+    indexHash: z.string(),
+    builtAt: z.string(),
+    sourceFileCount: z.number().int(),
+    sourceFingerprint: z.string(),
+    referenceCount: z.number().int(),
+    templateCount: z.number().int(),
+    stale: z.boolean(),
+  }),
+});
+
 export const catalogOutputSchema = z.object({
   schemaVersion,
   domain: z.string().nullable(),
@@ -125,6 +140,12 @@ export const catalogOutputSchema = z.object({
   routes: z.array(routeSchema),
   capabilities: z.array(capabilitySchema),
   templates: z.array(codeTemplateSchema),
+  freshness: z.object({
+    builtAt: z.string(),
+    sourceFileCount: z.number().int(),
+    sourceFingerprint: z.string(),
+    stale: z.boolean(),
+  }),
   stats: z.object({
     referenceCount: z.number().int(),
     checklistItemCount: z.number().int(),
@@ -224,6 +245,12 @@ export const staticAuditOutputSchema = z.object({
     info: z.number().int(),
   }),
   omittedFindingCount: z.number().int(),
+  omittedByStatus: z.object({
+    pass: z.number().int(),
+    fail: z.number().int(),
+    warn: z.number().int(),
+    info: z.number().int(),
+  }),
   coverage: z.object({
     filesScanned: z.number().int(),
     filesSkipped: z.number().int(),

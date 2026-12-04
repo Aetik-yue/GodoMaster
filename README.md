@@ -56,14 +56,14 @@
 固定到当前发布 tag：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
-  | bash -s -- --ref v2.2.0
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
+  | bash -s -- --ref v2.3.0
 ```
 
 固定到完整 commit SHA：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
   | bash -s -- --ref <full-commit-sha>
 ```
 
@@ -79,12 +79,12 @@ curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install
 
 ```bash
 # 只检查固定 tag 的安装状态
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
-  | bash -s -- --ref v2.2.0 --check
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
+  | bash -s -- --ref v2.3.0 --check
 
 # 强制重新安装固定 tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.2.0/install.sh \
-  | bash -s -- --ref v2.2.0 --force
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.3.0/install.sh \
+  | bash -s -- --ref v2.3.0 --force
 ```
 
 ### 手动复制
@@ -205,8 +205,9 @@ npm run build
 | `godomaster_inspect_project_static` | 对 Godot 项目执行只读静态检查 |
 | `godomaster_plan_acceptance` | 基于 canonical 清单生成验收计划 |
 | `godomaster_generate_code` | 返回带来源与约束的代码模板，不写文件 |
+| `godomaster_refresh_index` | 原子刷新内存中的 canonical 索引，不写文件 |
 
-MCP 提供 catalog、version、version-gates、reference、full-reference、section-reference、checklist resources，以及 intake、implement-with-evidence、review-change、acceptance-report prompts。`godomaster_get_reference` 支持 `overview`、`checklist`、`section`、`full`；静态检查结果优先读取 `coverage`，重复的 `stats` 字段已弃用但保留兼容。所有成功工具响应承诺包含 `schemaVersion: 1`、符合声明 output schema 的 `structuredContent`，以及等价 JSON 文本。代码模板以 GDScript 为主；修改 canonical 参考后必须重启 MCP 进程或刷新索引指纹。静态检查与 detect 都是只读预检，不能替代 Godot 解析、导入、运行、测试或导出验证。
+MCP 提供 catalog、version、version-gates、reference、full-reference、section-reference、checklist resources，以及 intake、implement-with-evidence、review-change、acceptance-report prompts。`godomaster_get_reference` 支持 `overview`、`checklist`、`section`、`full`；静态检查结果优先读取 `coverage`，重复的 `stats` 字段已弃用但保留兼容。静态检查的 `summary` 与 `omittedByStatus` 在截断前计算，严重失败不会因结果上限被静默隐藏。所有成功工具响应承诺包含 `schemaVersion: 1`、符合声明 output schema 的 `structuredContent`，以及等价 JSON 文本；失败响应返回 `isError: true` 和稳定错误码。代码模板以 GDScript 为主；索引、模板与别名使用同一快照，canonical 内容变化后调用 `godomaster_refresh_index` 原子刷新。静态检查与 detect 都是只读预检，不能替代 Godot 解析、导入、运行、测试或导出验证。
 
 ## 测试
 
