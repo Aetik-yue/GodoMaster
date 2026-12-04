@@ -1,0 +1,136 @@
+{
+  "schemaVersion": 1,
+  "stages": [
+    {
+      "id": "foundation",
+      "order": 0,
+      "name": { "en": "Foundation", "zh": "基础与工作流" },
+      "description": {
+        "en": "Establish context, version gates, project setup, and editor workflow before making changes.",
+        "zh": "在改动前建立上下文、版本门禁、项目结构与编辑器工作流。"
+      },
+      "entryEvidence": "A stated task, target platform, project stage, and available validation tools.",
+      "exitEvidence": "A reproducible project context and an agreed validation boundary.",
+      "referenceIds": [
+        "00-workflow-and-versioning",
+        "01-godot-project-setup",
+        "02-godot-editor-mastery"
+      ]
+    },
+    {
+      "id": "concept",
+      "order": 1,
+      "name": { "en": "Concept & Pre-production", "zh": "概念与立项" },
+      "description": {
+        "en": "Validate audience, fantasy, differentiation, feasibility, scope, budget, and risks before production.",
+        "zh": "在生产前验证受众、体验幻想、差异化、可行性、范围、预算与风险。"
+      },
+      "entryEvidence": "A game idea, target player, platform hypothesis, and constraints.",
+      "exitEvidence": "A documented go, pivot, or stop decision with success criteria.",
+      "referenceIds": ["22-game-concept-preproduction"]
+    },
+    {
+      "id": "design",
+      "order": 2,
+      "name": { "en": "Design & Prototyping", "zh": "设计与原型" },
+      "description": {
+        "en": "Define core loops, progression, balance, prototypes, playtests, and vertical-slice exit criteria.",
+        "zh": "定义核心循环、进展、平衡、原型、玩测与垂直切片退出标准。"
+      },
+      "entryEvidence": "An approved concept or a bounded design question.",
+      "exitEvidence": "Playable evidence that the core fantasy is understood and feasible.",
+      "referenceIds": [
+        "23-game-design-balance",
+        "24-prototyping-vertical-slices"
+      ]
+    },
+    {
+      "id": "production",
+      "order": 3,
+      "name": { "en": "Production", "zh": "制作管理" },
+      "description": {
+        "en": "Plan scope, coordinate art/audio/narrative, shape UX and accessibility, and govern content pipelines.",
+        "zh": "规划范围，协调美术、音频、叙事，设计 UX 与无障碍，并治理内容管线。"
+      },
+      "entryEvidence": "A validated vertical slice and an agreed production target.",
+      "exitEvidence": "Feature-complete, content-complete, accessible, and release-ready candidate builds.",
+      "referenceIds": [
+        "25-production-management-scope",
+        "26-art-audio-narrative-production",
+        "27-ux-accessibility",
+        "28-content-pipelines-data-validation"
+      ]
+    },
+    {
+      "id": "implementation",
+      "order": 4,
+      "name": { "en": "Godot Implementation", "zh": "Godot 工程实现" },
+      "description": {
+        "en": "Implement gameplay, scenes, physics, UI, audio, shaders, networking, persistence, AI, and tooling in Godot.",
+        "zh": "在 Godot 中实现玩法、场景、物理、UI、音频、着色器、网络、存档、AI 与工具。"
+      },
+      "entryEvidence": "A routed task with explicit engine version and acceptance depth.",
+      "exitEvidence": "The smallest coherent change with parser, test, runtime, or visual evidence as required.",
+      "referenceIds": [
+        "03-gdscript-pro",
+        "04-godot-nodes-scenes",
+        "05-godot-2d-fundamentals",
+        "06-godot-3d-fundamentals",
+        "07-godot-physics",
+        "08-godot-animation",
+        "09-godot-ui-design",
+        "10-godot-audio",
+        "11-godot-input-system",
+        "13-godot-performance",
+        "14-godot-file-io",
+        "15-godot-shaders",
+        "16-godot-networking",
+        "18-godot-architecture-tooling",
+        "19-godot-localization",
+        "20-godot-ai-behavior",
+        "21-godot-asset-pipeline"
+      ]
+    },
+    {
+      "id": "release",
+      "order": 5,
+      "name": { "en": "QA & Release", "zh": "测试与发布" },
+      "description": {
+        "en": "Run risk-based QA, certify release readiness, export builds, and execute storefront and launch operations.",
+        "zh": "执行风险测试、发布就绪认证、导出构建，并完成商店页与发布运营。"
+      },
+      "entryEvidence": "A feature-complete candidate with known issues and target platforms.",
+      "exitEvidence": "A go/no-go decision, signed release artifacts, and a launch-day runbook.",
+      "referenceIds": [
+        "12-godot-export-deploy",
+        "17-godot-testing",
+        "29-qa-release-readiness",
+        "30-launch-storefront-marketing-community"
+      ]
+    },
+    {
+      "id": "live",
+      "order": 6,
+      "name": { "en": "Live Operations", "zh": "上线运营" },
+      "description": {
+        "en": "Operate telemetry, community health, monetization, events, incidents, patches, and remote configuration.",
+        "zh": "运营遥测、社区健康、商业化、活动、事故、补丁与远程配置。"
+      },
+      "entryEvidence": "A launched build with owners, telemetry, support channels, and rollback paths.",
+      "exitEvidence": "Stable operations, measurable player outcomes, and a documented postmortem loop.",
+      "referenceIds": ["31-live-ops-analytics-monetization"]
+    },
+    {
+      "id": "governance",
+      "order": 7,
+      "name": { "en": "Rights & Compliance", "zh": "权利与合规" },
+      "description": {
+        "en": "Track IP, licenses, contracts, privacy, ratings, platform policy, and consumer or tax checkpoints.",
+        "zh": "管理 IP、许可、合同、隐私、分级、平台政策以及消费者和税务检查点。"
+      },
+      "entryEvidence": "A project inventory of code, art, audio, vendors, data practices, and target markets.",
+      "exitEvidence": "A reviewed rights and compliance register with unresolved escalations documented.",
+      "referenceIds": ["32-legal-rights-compliance"]
+    }
+  ]
+}

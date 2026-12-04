@@ -4,6 +4,12 @@ const schemaVersion = z.literal(1);
 const stringArray = z.array(z.string());
 const acceptanceMethod = z.enum([
   "document_review",
+  "design_review",
+  "market_review",
+  "production_review",
+  "legal_review",
+  "community_review",
+  "analytics_review",
   "static_check",
   "parser",
   "unit",
@@ -11,8 +17,19 @@ const acceptanceMethod = z.enum([
   "runtime",
   "visual",
   "export",
+  "release_readiness",
   "performance",
 ]);
+
+const lifecycleStageSchema = z.object({
+  id: z.string(),
+  order: z.number().int(),
+  name: z.object({ en: z.string(), zh: z.string() }),
+  description: z.object({ en: z.string(), zh: z.string() }),
+  entryEvidence: z.string(),
+  exitEvidence: z.string(),
+  referenceIds: stringArray,
+});
 
 const routeSchema = z.object({
   task: z.string(),
@@ -41,7 +58,7 @@ const templateParameterSchema = z.object({
 const codeTemplateSchema = z.object({
   id: z.string(),
   title: z.string(),
-  kind: z.enum(["gdscript", "scene", "shader", "test", "config"]),
+  kind: z.enum(["gdscript", "scene", "shader", "test", "config", "document"]),
   sourceReference: z.string(),
   sourceSection: z.string(),
   additionalSourceSections: stringArray.optional(),
@@ -114,6 +131,8 @@ export const indexRefreshOutputSchema = z.object({
 export const catalogOutputSchema = z.object({
   schemaVersion,
   domain: z.string().nullable(),
+  lifecycleStage: z.string().nullable(),
+  lifecycle: z.array(lifecycleStageSchema),
   release: z.object({
     name: z.string(),
     version: z.string(),
@@ -127,6 +146,7 @@ export const catalogOutputSchema = z.object({
   references: z.array(z.object({
     id: z.string(),
     order: z.number().int(),
+    lifecycleStage: z.string(),
     title: z.string(),
     description: z.string(),
     path: z.string(),
@@ -159,6 +179,7 @@ export const catalogOutputSchema = z.object({
 export const routeTaskOutputSchema = z.object({
   schemaVersion,
   task: z.string(),
+  lifecycleStage: z.string().nullable(),
   normalizedEngineVersion: z.string().nullable(),
   expandedTerms: stringArray,
   candidates: z.array(z.object({
@@ -311,6 +332,7 @@ export const staticAuditOutputSchema = z.object({
 export const acceptancePlanOutputSchema = z.object({
   schemaVersion,
   task: z.string(),
+  lifecycleStage: z.string(),
   engineVersion: z.string().nullable(),
   risk: z.enum(["low", "medium", "high"]),
   validationDepth: acceptanceMethod,
@@ -363,11 +385,11 @@ export const acceptancePlanOutputSchema = z.object({
 
 export const acceptancePlanInputSchema = acceptancePlanOutputSchema
   .omit({ schemaVersion: true })
-  .extend({ schemaVersion: schemaVersion.optional() });
+  .extend({ schemaVersion: schemaVersion.optional(), lifecycleStage: z.string().optional() });
 
 export const acceptanceEvidenceSchema = z.object({
   itemId: z.string().min(1).max(200),
-  status: z.enum(["passed", "failed", "blocked", "not_run"]),
+  status: z.enum(["passed", "failed", "blocked", "not_run", "not_applicable"]),
   summary: z.string().max(2_000).optional(),
   evidence: z.string().max(8_000).optional(),
   command: z.string().max(4_000).optional(),
@@ -385,6 +407,7 @@ export const acceptanceEvaluationOutputSchema = z.object({
     failed: z.number().int(),
     blocked: z.number().int(),
     not_run: z.number().int(),
+    not_applicable: z.number().int(),
     required: z.number().int(),
     conditional: z.number().int(),
     needs_review: z.number().int(),
@@ -395,11 +418,12 @@ export const acceptanceEvaluationOutputSchema = z.object({
     status: z.literal("pending"),
     requiredForValidationDepth: acceptanceMethod,
     plannedOrder: z.number().int(),
-    evidenceStatus: z.enum(["passed", "failed", "blocked", "not_run"]),
+    evidenceStatus: z.enum(["passed", "failed", "blocked", "not_run", "not_applicable"]),
     evidenceSufficient: z.boolean(),
     evidence: acceptanceEvidenceSchema.nullable(),
   })),
   unmetRequiredItemIds: stringArray,
+  waivedRequiredItemIds: stringArray,
   unresolvedConditionalItemIds: stringArray,
   missingEvidenceItemIds: stringArray,
   unknownEvidenceItemIds: stringArray,
@@ -424,7 +448,7 @@ export const generatedCodeOutputSchema = z.object({
   schemaVersion,
   templateId: z.string(),
   title: z.string(),
-  kind: z.enum(["gdscript", "scene", "shader", "test", "config"]),
+  kind: z.enum(["gdscript", "scene", "shader", "test", "config", "document"]),
   code: z.string(),
   language: z.string(),
   source: generatedCodeSourceSchema,

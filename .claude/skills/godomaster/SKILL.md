@@ -1,6 +1,6 @@
 ---
 name: godomaster
-description: "GodoMaster — Godot 4.3–4.6 game development intelligence and workflow: GDScript, scenes, 2D/3D, physics, animation, UI, audio, input, shaders, networking, performance, export, persistence, testing, localization, AI, assets, and tooling. Use for implementing, reviewing, debugging, optimizing, or validating Godot work."
+description: "GodoMaster — indie game lifecycle and Godot 4.3–4.6 guidance: concept, game design, prototyping, production, Godot implementation, QA, release, launch, live ops, accessibility, content pipelines, localization, AI, assets, and compliance. Use for planning, implementing, reviewing, shipping, or operating Godot games."
 argument-hint: "[topic] [context]"
 license: MIT
 metadata:
@@ -9,18 +9,34 @@ metadata:
 
 # GodoMaster
 
-Use this skill for Godot implementation and review. It supplies version-aware guidance and acceptance criteria; the official Godot plugin, native CLI, or an available MCP supplies real project execution when present.
+Use this skill across the indie-game lifecycle. It supplies stage-aware guidance and acceptance criteria; the official Godot plugin, native CLI, MCP, or human specialists supply real execution and professional review when present.
 
 ## Start Here
 
-Before changing code, establish the minimum context. Ask only for missing facts that affect the solution:
+Establish only the context that changes the next decision:
 
-1. **Engine:** exact Godot version and whether the project uses GDScript or C#.
-2. **Target:** 2D or 3D, renderer, deployment platforms, and current project stage.
-3. **Task:** requested behavior, constraints, reproduction steps, and non-goals.
-4. **Validation:** available runtime/tools and the user's required level of testing.
+1. **Stage:** concept, design, production, implementation, release, live, governance, or foundation.
+2. **Product:** audience, core fantasy, platform, scope, team, budget, timeline, and monetization.
+3. **Technical:** exact Godot version, GDScript or C#, 2D/3D, renderer, and existing architecture when relevant.
+4. **Task:** requested outcome, constraints, risks, non-goals, and available evidence.
+5. **Validation:** required review depth and who must approve design, legal, release, or operational decisions.
 
-Read [00-workflow-and-versioning.md](references/00-workflow-and-versioning.md) first for version gates, execution boundaries, and the definition of done. Then load the primary reference and at most two companion references; do not load the whole library by default.
+Read [00-workflow-and-versioning.md](references/00-workflow-and-versioning.md) first for stage gates and evidence rules. Then load the primary reference and only the companions needed for the task.
+
+## Lifecycle Stages
+
+| Stage | Main question | References |
+|-------|---------------|------------|
+| Foundation | Is the project context and validation boundary clear? | 00–02 |
+| Concept | Is this game worth making and feasible? | 22 |
+| Design | Is the core loop understood and prototyped? | 23–24 |
+| Production | Can the team finish the agreed scope? | 25–28 |
+| Implementation | Is the Godot change correct and supported? | 03–11, 13–16, 18–21 |
+| Release | Is the candidate safe to ship and launch? | 12, 17, 29–30 |
+| Live | Can the game be operated and improved safely? | 31 |
+| Governance | Are rights, privacy, and platform obligations tracked? | 32 |
+
+The canonical mapping lives in [lifecycle.json](lifecycle.json). Use the stage that matches the decision; not every task needs every stage.
 
 ## Sub-skill Routing
 
@@ -48,26 +64,37 @@ Read [00-workflow-and-versioning.md](references/00-workflow-and-versioning.md) f
 | Localization, TranslationServer | `references/19-godot-localization.md` | 09, 14 |
 | AI, behavior trees, utility AI | `references/20-godot-ai-behavior.md` | 04, 08, 13 |
 | Asset pipeline, import plugins | `references/21-godot-asset-pipeline.md` | 01, 18 |
+| Concept, audience, feasibility, scope | `references/22-game-concept-preproduction.md` | 23, 25 |
+| Game design, progression, economy, balance | `references/23-game-design-balance.md` | 22, 24, 28 |
+| Prototyping, playtests, vertical slices | `references/24-prototyping-vertical-slices.md` | 23, 25 |
+| Production planning, milestones, scope control | `references/25-production-management-scope.md` | 22, 24 |
+| Art, audio, narrative production | `references/26-art-audio-narrative-production.md` | 09, 10 |
+| UX, onboarding, accessibility | `references/27-ux-accessibility.md` | 09, 11, 19 |
+| Content schemas, data validation, pipelines | `references/28-content-pipelines-data-validation.md` | 14, 21 |
+| QA strategy, release readiness, go/no-go | `references/29-qa-release-readiness.md` | 12, 17 |
+| Storefront, marketing, launch, community | `references/30-launch-storefront-marketing-community.md` | 12, 29 |
+| Live ops, analytics, monetization | `references/31-live-ops-analytics-monetization.md` | 16, 28 |
+| Rights, licenses, privacy, compliance | `references/32-legal-rights-compliance.md` | 12, 21 |
 
 ## Default Workflow
 
-1. **Detect:** inspect `project.godot`, existing scenes/scripts, and the installed engine version before proposing APIs.
-2. **Route:** read the primary reference and only the companions needed for the task.
-3. **Implement:** make the smallest coherent change that preserves existing project conventions.
-4. **Validate:** run the reference checklist at the appropriate depth—parser check, headless test, scene run, visual inspection, or export smoke test.
-5. **Report:** state what changed, what actually ran, the evidence, known limitations, and rollback notes.
+1. **Detect:** identify the lifecycle stage, product context, technical context, and missing evidence.
+2. **Route:** read the primary stage reference and only the companions needed for the decision.
+3. **Produce:** make the smallest coherent artifact—decision, design, plan, implementation, build, or operational change.
+4. **Validate:** run the stage-appropriate review, test, playtest, audit, or specialist approval.
+5. **Report:** state what changed, what actually ran, evidence, limitations, owners, and rollback.
 
-Use version-sensitive APIs only when the detected engine supports them. When no execution tool is available, provide commands and expected results but explicitly say the code was not run.
+Use version-sensitive APIs only when the detected engine supports them. When no execution tool is available, provide commands and expected results but explicitly say the work was not run.
 
 ## Definition of Done
 
 A task is complete only when the response includes:
 
-- **Context:** engine version, renderer/platform assumptions, and scope.
-- **Change summary:** files or systems changed and why.
-- **Validation:** commands/tests actually executed and their results.
-- **Evidence:** logs, screenshots, test output, or an explicit “not run” statement.
-- **Limitations:** unverified behavior, compatibility risks, and follow-up work.
-- **Rollback:** how to revert or disable the change when it affects persistent data or project configuration.
+- **Context:** lifecycle stage, audience/scope assumptions, and technical context when relevant.
+- **Change summary:** the artifact or system changed and why.
+- **Validation:** reviews, commands, tests, playtests, or approvals actually completed and their results.
+- **Evidence:** logs, screenshots, test output, decisions, or an explicit “not run” statement.
+- **Limitations:** unverified behavior, specialist-review needs, and follow-up work.
+- **Rollback:** how to revert or disable the change when it affects scope, data, releases, or operations.
 
 For authoritative API details, use the documentation matching the installed version: https://docs.godotengine.org/ .

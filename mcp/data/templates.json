@@ -178,6 +178,355 @@
         "f6224c8bc9deeb9e9c459bf06158cdd3acb48834927c5829ed6f8e2dd9f83ca6"
       ],
       "reviewStatus": "reviewed"
+    },
+    {
+      "id": "concept-brief",
+      "title": "Concept Brief",
+      "kind": "document",
+      "sourceReference": "22-game-concept-preproduction",
+      "sourceSection": "Concept Brief Template",
+      "minimumVersion": null,
+      "constraints": [
+        "Validate the player promise, audience, pillars, scope, risks, and gate decision before production.",
+        "Replace every placeholder and record assumptions, owners, review dates, and evidence links."
+      ],
+      "dependencies": [
+        "Audience research, team constraints, platform assumptions, and a concept owner"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "22-game-concept-preproduction:checklist:260",
+        "22-game-concept-preproduction:checklist:261",
+        "22-game-concept-preproduction:checklist:262",
+        "22-game-concept-preproduction:checklist:263",
+        "22-game-concept-preproduction:checklist:264",
+        "22-game-concept-preproduction:checklist:265",
+        "22-game-concept-preproduction:checklist:266",
+        "22-game-concept-preproduction:checklist:267",
+        "22-game-concept-preproduction:checklist:268"
+      ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "e9ac446531d0047da19db04de7543e4aca6ed722a354574c60bca9f096630cf1",
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "game-design-doc",
+      "title": "Game Design Document",
+      "kind": "document",
+      "sourceReference": "23-game-design-balance",
+      "sourceSection": "GDD Outline Template",
+      "minimumVersion": null,
+      "constraints": [
+        "Define testable systems, progression, economy, difficulty, and acceptance criteria; do not treat the document as proof of fun.",
+        "Replace every placeholder and record assumptions, owners, review dates, and evidence links."
+      ],
+      "dependencies": [
+        "Core-loop evidence, design owner, playtest plan, and content constraints"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "23-game-design-balance:checklist:277",
+        "23-game-design-balance:checklist:278",
+        "23-game-design-balance:checklist:279",
+        "23-game-design-balance:checklist:280",
+        "23-game-design-balance:checklist:281",
+        "23-game-design-balance:checklist:282",
+        "23-game-design-balance:checklist:283",
+        "23-game-design-balance:checklist:284",
+        "23-game-design-balance:checklist:285",
+        "23-game-design-balance:checklist:286"
+      ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "f79371d09d8db47ae70e2d603601d1f32934f3ac50dcd8e0ad0298e36d05e60f",
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "vertical-slice-report",
+      "title": "Vertical-Slice Report",
+      "kind": "document",
+      "sourceReference": "24-prototyping-vertical-slices",
+      "sourceSection": "Vertical-Slice Report Template",
+      "minimumVersion": null,
+      "constraints": [
+        "Record the hypothesis, method, observations, decision, and productionization gaps for a representative slice.",
+        "Replace every placeholder and record assumptions, owners, review dates, and evidence links."
+      ],
+      "dependencies": [
+        "A playable build, playtest participants, telemetry or observation notes, and a decision owner"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "24-prototyping-vertical-slices:checklist:291",
+        "24-prototyping-vertical-slices:checklist:292",
+        "24-prototyping-vertical-slices:checklist:293",
+        "24-prototyping-vertical-slices:checklist:294",
+        "24-prototyping-vertical-slices:checklist:295",
+        "24-prototyping-vertical-slices:checklist:296",
+        "24-prototyping-vertical-slices:checklist:297",
+        "24-prototyping-vertical-slices:checklist:298",
+        "24-prototyping-vertical-slices:checklist:299",
+        "24-prototyping-vertical-slices:checklist:300"
+      ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "2bd800d9fef6b1dcc4f1cc2b0963c93ccd440f05a3cf453807f015eaeb87a616",
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "production-plan",
+      "title": "Production Plan",
+      "kind": "document",
+      "sourceReference": "25-production-management-scope",
+      "sourceSection": "Production Plan Template",
+      "minimumVersion": null,
+      "constraints": [
+        "Keep scope, milestones, capacity, dependencies, risks, and change control in one versioned plan.",
+        "Replace every placeholder and record assumptions, owners, review dates, and evidence links."
+      ],
+      "dependencies": [
+        "Approved concept, vertical-slice evidence, team capacity, and release constraints"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "25-production-management-scope:checklist:189",
+        "25-production-management-scope:checklist:190",
+        "25-production-management-scope:checklist:191",
+        "25-production-management-scope:checklist:192",
+        "25-production-management-scope:checklist:193",
+        "25-production-management-scope:checklist:194",
+        "25-production-management-scope:checklist:195",
+        "25-production-management-scope:checklist:196",
+        "25-production-management-scope:checklist:197"
+      ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "0f2dfa61782617bac501a03a07e35e62ce2a50f0e8cd69ba1fb0c22bd18d7106",
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "asset-audio-narrative-brief",
+      "title": "Asset, Audio, and Narrative Brief",
+      "kind": "document",
+      "sourceReference": "26-art-audio-narrative-production",
+      "sourceSection": "Asset and Audio/Narrative Brief Template",
+      "minimumVersion": null,
+      "constraints": [
+        "Specify direction, deliverables, rights, review gates, and implementation handoff before production begins.",
+        "Replace every placeholder and record assumptions, owners, review dates, and evidence links."
+      ],
+      "dependencies": [
+        "Art/audio/narrative direction, asset inventory, vendor terms, and review owners"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "26-art-audio-narrative-production:checklist:204",
+        "26-art-audio-narrative-production:checklist:205",
+        "26-art-audio-narrative-production:checklist:206",
+        "26-art-audio-narrative-production:checklist:207",
+        "26-art-audio-narrative-production:checklist:208",
+        "26-art-audio-narrative-production:checklist:209",
+        "26-art-audio-narrative-production:checklist:210",
+        "26-art-audio-narrative-production:checklist:211",
+        "26-art-audio-narrative-production:checklist:212"
+      ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "339a9f97516ca7ddee26d1bfd9efed3e693130181a598a8cd4a89f7b71bcdb95",
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "ux-accessibility-audit",
+      "title": "UX and Accessibility Audit",
+      "kind": "document",
+      "sourceReference": "27-ux-accessibility",
+      "sourceSection": "UX and Accessibility Audit Template",
+      "minimumVersion": null,
+      "constraints": [
+        "Audit player journeys and accessibility with observed evidence; do not infer usability from implementation alone.",
+        "Replace every placeholder and record assumptions, owners, review dates, and evidence links."
+      ],
+      "dependencies": [
+        "Target platforms, input methods, player tasks, accessibility targets, and test participants"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "27-ux-accessibility:checklist:193",
+        "27-ux-accessibility:checklist:194",
+        "27-ux-accessibility:checklist:195",
+        "27-ux-accessibility:checklist:196",
+        "27-ux-accessibility:checklist:197",
+        "27-ux-accessibility:checklist:198",
+        "27-ux-accessibility:checklist:199",
+        "27-ux-accessibility:checklist:200",
+        "27-ux-accessibility:checklist:201",
+        "27-ux-accessibility:checklist:202"
+      ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "71bcc3bbed7d2f1f6b4e5287abfdc22bac7afcb92ccaa4206d62e5a067bf6ee6",
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "content-schema-lint-plan",
+      "title": "Content Schema and Lint Plan",
+      "kind": "document",
+      "sourceReference": "28-content-pipelines-data-validation",
+      "sourceSection": "Content Schema and Lint Plan Template",
+      "minimumVersion": null,
+      "constraints": [
+        "Define stable IDs, schemas, validation, reference integrity, review, localization sync, and release manifests.",
+        "Replace every placeholder and record assumptions, owners, review dates, and evidence links."
+      ],
+      "dependencies": [
+        "Authoritative content sources, schema owner, CI validation, and localization workflow"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "28-content-pipelines-data-validation:checklist:203",
+        "28-content-pipelines-data-validation:checklist:204",
+        "28-content-pipelines-data-validation:checklist:205",
+        "28-content-pipelines-data-validation:checklist:206",
+        "28-content-pipelines-data-validation:checklist:207",
+        "28-content-pipelines-data-validation:checklist:208",
+        "28-content-pipelines-data-validation:checklist:209",
+        "28-content-pipelines-data-validation:checklist:210",
+        "28-content-pipelines-data-validation:checklist:211",
+        "28-content-pipelines-data-validation:checklist:212"
+      ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "0df0528d8971083d082b78de811d58d064f2f37584670a67b7a0b508a4d15c32",
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "release-readiness-checklist",
+      "title": "Release Readiness Checklist",
+      "kind": "document",
+      "sourceReference": "29-qa-release-readiness",
+      "sourceSection": "Release Readiness Checklist Template",
+      "minimumVersion": null,
+      "constraints": [
+        "Base go/no-go on risk-based QA, release-candidate evidence, support readiness, and rollback rehearsal.",
+        "Replace every placeholder and record assumptions, owners, review dates, and evidence links."
+      ],
+      "dependencies": [
+        "Release candidate, device matrix, known issues, QA evidence, and approval owners"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "29-qa-release-readiness:checklist:199",
+        "29-qa-release-readiness:checklist:200",
+        "29-qa-release-readiness:checklist:201",
+        "29-qa-release-readiness:checklist:202",
+        "29-qa-release-readiness:checklist:203",
+        "29-qa-release-readiness:checklist:204",
+        "29-qa-release-readiness:checklist:205",
+        "29-qa-release-readiness:checklist:206",
+        "29-qa-release-readiness:checklist:207",
+        "29-qa-release-readiness:checklist:208"
+      ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "64b332079872422e0f0fedfa9e2ea27e085ebe446b8ba7549de6a97eb0960982",
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "launch-plan",
+      "title": "Launch Plan",
+      "kind": "document",
+      "sourceReference": "30-launch-storefront-marketing-community",
+      "sourceSection": "Launch Plan Template",
+      "minimumVersion": null,
+      "constraints": [
+        "Coordinate positioning, store assets, campaign, community, support, and launch-day ownership without overstating the game.",
+        "Replace every placeholder and record assumptions, owners, review dates, and evidence links."
+      ],
+      "dependencies": [
+        "Approved release candidate, store assets, channel plan, budget, and community policy"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "30-launch-storefront-marketing-community:checklist:192",
+        "30-launch-storefront-marketing-community:checklist:193",
+        "30-launch-storefront-marketing-community:checklist:194",
+        "30-launch-storefront-marketing-community:checklist:195",
+        "30-launch-storefront-marketing-community:checklist:196",
+        "30-launch-storefront-marketing-community:checklist:197",
+        "30-launch-storefront-marketing-community:checklist:198",
+        "30-launch-storefront-marketing-community:checklist:199",
+        "30-launch-storefront-marketing-community:checklist:200",
+        "30-launch-storefront-marketing-community:checklist:201"
+      ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "08f1d07d1f0696e4839955757932cc12c6038bde1f9a950fc93ce665161f0c8c",
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "live-ops-plan",
+      "title": "Live-Ops Plan",
+      "kind": "document",
+      "sourceReference": "31-live-ops-analytics-monetization",
+      "sourceSection": "Live-Ops Plan Template",
+      "minimumVersion": null,
+      "constraints": [
+        "Define privacy-aware telemetry, ownership, event cadence, incident response, rollback, and monetization guardrails.",
+        "Replace every placeholder and record assumptions, owners, review dates, and evidence links."
+      ],
+      "dependencies": [
+        "Launched build, telemetry schema, support channels, remote configuration, and on-call owners"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "31-live-ops-analytics-monetization:checklist:206",
+        "31-live-ops-analytics-monetization:checklist:207",
+        "31-live-ops-analytics-monetization:checklist:208",
+        "31-live-ops-analytics-monetization:checklist:209",
+        "31-live-ops-analytics-monetization:checklist:210",
+        "31-live-ops-analytics-monetization:checklist:211",
+        "31-live-ops-analytics-monetization:checklist:212",
+        "31-live-ops-analytics-monetization:checklist:213",
+        "31-live-ops-analytics-monetization:checklist:214",
+        "31-live-ops-analytics-monetization:checklist:215"
+      ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "0ada27e781306f494c5119eded12f7754eadf52973d59a4f3b79e40746f3080a",
+      "reviewStatus": "reviewed"
+    },
+    {
+      "id": "rights-compliance-register",
+      "title": "Rights and Compliance Register",
+      "kind": "document",
+      "sourceReference": "32-legal-rights-compliance",
+      "sourceSection": "Rights and Compliance Register Template",
+      "minimumVersion": null,
+      "constraints": [
+        "Track rights, privacy, contracts, ratings, platform policy, and escalations; qualified review is still required.",
+        "Replace every placeholder and record assumptions, owners, review dates, and evidence links."
+      ],
+      "dependencies": [
+        "Asset and vendor inventory, data practices, target markets, and responsible reviewers"
+      ],
+      "parameters": [],
+      "acceptanceItemIds": [
+        "32-legal-rights-compliance:checklist:185",
+        "32-legal-rights-compliance:checklist:186",
+        "32-legal-rights-compliance:checklist:187",
+        "32-legal-rights-compliance:checklist:188",
+        "32-legal-rights-compliance:checklist:189",
+        "32-legal-rights-compliance:checklist:190",
+        "32-legal-rights-compliance:checklist:191",
+        "32-legal-rights-compliance:checklist:192",
+        "32-legal-rights-compliance:checklist:193",
+        "32-legal-rights-compliance:checklist:194"
+      ],
+      "reviewer": "yanha",
+      "reviewedAt": "2026-12-04",
+      "reviewedSourceHash": "73e41c4a8060dfd9d42861035c5b317e79578117ad5cf0492342e517658cf200",
+      "reviewStatus": "reviewed"
     }
   ]
 }

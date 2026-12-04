@@ -49,6 +49,7 @@ export class IndexStore {
     const resolvedOptions: BuildIndexOptions = {
       templateUrl: options.templateUrl ?? new URL("../data/templates.json", import.meta.url),
       aliasesUrl: options.aliasesUrl ?? new URL("../data/search-aliases.json", import.meta.url),
+      requireLifecycle: true,
     };
     const snapshot = await buildVerifiedSnapshot(
       () => buildIndex(options.skillRoot, resolvedOptions),

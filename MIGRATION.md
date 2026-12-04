@@ -1,12 +1,12 @@
-# 迁移到 GodoMaster 2.4.0
+# 迁移到 GodoMaster 2.5.0
 
-本指南覆盖旧 npm 安装用户、Claude 插件用户，以及手动配置 MCP 的用户。2.4.0 的技能源仍然只有 `.claude/skills/godomaster/`；`mcp/` 是独立的只读 stdio 子包，不会随插件市场安装自动启用。
+本指南覆盖旧 npm 安装用户、Claude 插件用户，以及手动配置 MCP 的用户。2.5.0 的技能源仍然只有 `.claude/skills/godomaster/`；`mcp/` 是独立的只读 stdio 子包，不会随插件市场安装自动启用。
 
 升级前请备份客户端的插件/MCP 配置，并记录当前安装版本与路径。不要同时保留旧技能副本和新 canonical 副本，否则路由和版本证据可能不一致。
 
 ## 旧 npm 用户
 
-旧版 npm 分发链已在 2.1.0 中移除。2.4.0 不提供根级 npm 技能包，也不恢复全局 CLI 或资产同步脚本。
+旧版 npm 分发链已在 2.1.0 中移除。2.5.0 不提供根级 npm 技能包，也不恢复全局 CLI 或资产同步脚本。
 
 1. 用 `npm ls -g --depth=0` 确认是否仍安装旧版 GodoMaster 包；若有，使用当初安装该包的包管理器卸载**列出的那个旧包**。不要猜测包名，也不要安装新的根级替代包。
 2. 如果旧安装仍在 `~/.claude/skills/godomaster` 写入技能，先移动该目录备份，再选择下方一种官方渠道重新安装。
@@ -22,13 +22,13 @@
 /plugin update godomaster@godomaster-skill
 ```
 
-随后执行 `/godomaster`，并确认插件详情中的版本为 `2.4.0`。如果客户端没有显示版本，检查 `.claude-plugin/plugin.json` 与市场缓存是否已刷新；必要时重新添加市场后再安装。
+随后执行 `/godomaster`，并确认插件详情中的版本为 `2.5.0`。如果客户端没有显示版本，检查 `.claude-plugin/plugin.json` 与市场缓存是否已刷新；必要时重新添加市场后再安装。
 
 无法使用插件市场时，可固定到发布 tag 安装，或在本地已提交的仓库中手动复制 canonical 技能目录：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install.sh \
-  | bash -s -- --ref v2.4.0 --check
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.5.0/install.sh \
+  | bash -s -- --ref v2.5.0 --check
 ```
 
 需要替换旧技能副本时，使用同一命令加上 `--force`，不要手工把发布文件同步到第二个目录。
@@ -39,10 +39,10 @@ curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install
 
 1. 进入仓库的 `mcp/`，运行 `npm ci` 和 `npm run build`，确保使用 lockfile 中的依赖。
 2. 以根目录 `.mcp.json.example` 为模板，更新客户端自己的 MCP 配置；不要提交或启用仓库内的实际 `.mcp.json`。
-3. 将 `args[0]` 和 `GODOMASTER_SKILL_ROOT` 改为本机绝对路径。`GODOMASTER_SKILL_ROOT` 必须指向包含 `SKILL.md` 与 `references/` 的 canonical 目录。
+3. 将 `args[0]` 和 `GODOMASTER_SKILL_ROOT` 改为本机绝对路径。`GODOMASTER_SKILL_ROOT` 必须指向包含 `SKILL.md`、`lifecycle.json` 与 `references/` 的 canonical 目录。
 4. 如需显式指定 Godot 可执行文件，可设置可选的 `GODOMASTER_GODOT_PATH`。它必须是项目外常规文件的绝对路径；探测仅使用固定 `--version` 参数，不启动编辑器或加载项目。省略时不进行 PATH 搜索，也不启动进程。
 5. 重启 MCP 客户端或服务器进程，使新构建生效。canonical 参考、模板或别名变化后，调用 `godomaster_refresh_index` 原子刷新内存快照；刷新前 catalog 会报告 `freshness.stale: true`，所有工具继续使用一致的旧快照。
-6. 检查客户端列出的工具是否包含 2.4.0 的 `godomaster_route_task`、`godomaster_evaluate_acceptance`、refresh 与 detect 契约；静态检查应支持分页/筛选，所有成功工具响应包含 `schemaVersion: 1`，失败响应包含稳定 `error.code`。
+6. 检查客户端是否看到 `godomaster://lifecycle` resource、33 篇 reference、生命周期阶段筛选、代码与 Markdown 文档模板、验收 `not_applicable` 证据；所有成功工具响应包含 `schemaVersion: 1`，失败响应包含稳定 `error.code`。2.4 生成的旧验收计划仍可评估，缺失的 `lifecycleStage` 会从 primary reference 推导。
 
 ### 沙箱与 override
 
@@ -67,7 +67,7 @@ npm run check
 
 1. 停止 MCP 客户端，恢复升级前备份的客户端配置。
 2. 将插件或手动技能安装回退到上一已发布版本；2.2.0 是首个包含 MCP 的版本。更早版本没有 MCP，回滚意味着删除或禁用 MCP 配置。
-3. MCP 代码和配置必须一起回滚到 2.2.0 或后续已发布版本，再运行 `npm ci`、`npm run build` 和 `npm run check`。不要混用 2.4.0 文档契约与旧构建产物。
+3. MCP 代码和配置必须一起回滚到 2.2.0 或后续已发布版本，再运行 `npm ci`、`npm run build` 和 `npm run check`。不要混用 2.5.0 文档契约与旧构建产物。
 4. 重启客户端，重新验证版本、工具/资源列表和只读行为。记录失败命令、退出码与日志，作为后续升级的回归证据。
 
-2.4.0 的准备过程不创建 tag 或 Release；只有在维护者完成 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) 后，固定 tag 的安装与回滚地址才可用。
+2.5.0 的准备过程不创建 tag 或 Release；只有在维护者完成 [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) 后，固定 tag 的安装与回滚地址才可用。

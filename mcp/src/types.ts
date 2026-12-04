@@ -47,6 +47,12 @@ export interface Section {
 
 export type AcceptanceMethod =
   | "document_review"
+  | "design_review"
+  | "market_review"
+  | "production_review"
+  | "legal_review"
+  | "community_review"
+  | "analytics_review"
   | "static_check"
   | "parser"
   | "unit"
@@ -54,6 +60,7 @@ export type AcceptanceMethod =
   | "runtime"
   | "visual"
   | "export"
+  | "release_readiness"
   | "performance";
 
 export interface AcceptanceItem {
@@ -66,9 +73,20 @@ export interface AcceptanceItem {
   evidenceRequired: string;
 }
 
+export interface LifecycleStage {
+  id: string;
+  order: number;
+  name: { en: string; zh: string };
+  description: { en: string; zh: string };
+  entryEvidence: string;
+  exitEvidence: string;
+  referenceIds: string[];
+}
+
 export interface ReferenceDoc {
   id: string;
   order: number;
+  lifecycleStage: string;
   path: string;
   title: string;
   description: string;
@@ -104,6 +122,7 @@ export interface SearchAliases {
 
 export interface SkillIndex {
   release: ReleaseInfo;
+  lifecycle: LifecycleStage[];
   references: ReferenceDoc[];
   routes: RouteInfo[];
   capabilities: Capability[];
@@ -224,6 +243,7 @@ export interface PlannedAcceptanceItem extends AcceptanceItem {
 
 export interface AcceptancePlan {
   task: string;
+  lifecycleStage?: string | undefined;
   engineVersion: string | null;
   risk: "low" | "medium" | "high";
   validationDepth: AcceptanceMethod;
@@ -255,7 +275,7 @@ export interface AcceptancePlan {
   limitations: string[];
 }
 
-export type AcceptanceEvidenceStatus = "passed" | "failed" | "blocked" | "not_run";
+export type AcceptanceEvidenceStatus = "passed" | "failed" | "blocked" | "not_run" | "not_applicable";
 
 export interface AcceptanceEvidence {
   itemId: string;
@@ -282,12 +302,14 @@ export interface AcceptanceEvaluation {
     failed: number;
     blocked: number;
     not_run: number;
+    not_applicable: number;
     required: number;
     conditional: number;
     needs_review: number;
   };
   items: EvaluatedAcceptanceItem[];
   unmetRequiredItemIds: string[];
+  waivedRequiredItemIds: string[];
   unresolvedConditionalItemIds: string[];
   missingEvidenceItemIds: string[];
   unknownEvidenceItemIds: string[];
@@ -303,7 +325,7 @@ export interface AcceptanceEvaluation {
 export interface CodeTemplate {
   id: string;
   title: string;
-  kind: "gdscript" | "scene" | "shader" | "test" | "config";
+  kind: "gdscript" | "scene" | "shader" | "test" | "config" | "document";
   sourceReference: string;
   sourceSection: string;
   additionalSourceSections?: string[];

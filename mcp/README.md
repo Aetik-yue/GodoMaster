@@ -1,6 +1,6 @@
 # GodoMaster MCP
 
-GodoMaster MCP 2.4.0 is the read-only stdio server for the GodoMaster knowledge base. It exposes canonical skill references, deterministic knowledge search and task routing, read-only context detection, version gates, paginated static project inspection, acceptance planning and evidence evaluation, GDScript-oriented curated code templates, and atomic in-memory index refresh to MCP clients.
+GodoMaster MCP 2.5.0 is the read-only stdio server for the GodoMaster indie-game lifecycle knowledge base. It exposes 33 canonical references across eight lifecycle stages, deterministic knowledge search and stage-aware task routing, read-only context detection, version gates, paginated static project inspection, stage-aware acceptance planning and evidence evaluation, curated code and Markdown document templates, and atomic in-memory index refresh to MCP clients.
 
 The server does not run the Godot editor or a Godot project, execute project code, run tests, perform imports, or write project files. Context detection can invoke an explicitly configured Godot executable with `--version` only, under the bounded probe rules below. It is a knowledge and static-analysis companion, not an editor automation bridge.
 
@@ -56,7 +56,7 @@ Configuration rules:
 
 - `command` must be `node` for this MVP.
 - `args[0]` must be the absolute path to the built `mcp/dist/index.js` file.
-- `GODOMASTER_SKILL_ROOT` should point to the canonical `.claude/skills/godomaster` directory, not a copied or generated mirror.
+- `GODOMASTER_SKILL_ROOT` should point to the canonical `.claude/skills/godomaster` directory containing `SKILL.md`, `lifecycle.json`, and `references/`, not a copied or generated mirror.
 - `GODOMASTER_GODOT_PATH` is optional and must be an absolute path to an existing regular file outside the project root. Delete the placeholder key when unnecessary. It enables only the bounded `--version` probe described below; it does not authorize project execution or weaken filesystem sandboxing.
 - `GODOMASTER_PROJECT_ROOT` fixes the default project root and acts as a sandbox boundary. Explicit tool `projectRoot` values must stay inside it.
 - `GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1` explicitly permits tool inputs to select a project root outside `GODOMASTER_PROJECT_ROOT`; it is disabled by default.
@@ -88,7 +88,7 @@ The MVP uses MCP over stdio only. The MCP client starts the process, sends JSON-
 
 Do not run `node dist/index.js` as an interactive command expecting a prompt; it waits for an MCP client. Stop the server by closing the MCP client or sending its shutdown signal.
 
-The canonical index is built when the server starts. References, templates, and search aliases are stored in one immutable snapshot, so catalog, search, generation, and resources never mix old reference content with new metadata. Templates and aliases are required assets: missing, malformed, or schema-invalid data fails startup or refresh instead of publishing a degraded snapshot. After canonical content changes, call `godomaster_refresh_index` to atomically publish a new snapshot. A failed refresh keeps the previous snapshot active. Until a successful refresh, catalog reports `freshness.stale: true` and all tools continue serving the complete previous snapshot. Restarting the MCP process is also supported.
+The canonical index is built when the server starts. `lifecycle.json`, references, templates, and search aliases are stored in one immutable snapshot, so catalog, routing, search, generation, and resources never mix old content with new metadata. Required assets fail closed: missing, malformed, or schema-invalid lifecycle, template, or alias data fails startup or refresh instead of publishing a degraded snapshot. After canonical content changes, call `godomaster_refresh_index` to atomically publish a new snapshot. A failed refresh keeps the previous snapshot active. Until a successful refresh, catalog reports `freshness.stale: true` and all tools continue serving the complete previous snapshot. Restarting the MCP process is also supported.
 
 ## Tools
 
@@ -96,27 +96,27 @@ All tools are annotated as read-only, non-destructive, idempotent, and closed-wo
 
 | Tool | Purpose | Important inputs |
 |-------|---------|------------------|
-| `godomaster_catalog` | List references, routes, capabilities, templates, and index statistics without loading full documents. | `domain`, `includeSections` |
-| `godomaster_route_task` | Rank canonical routes for a task and return ready-to-use acceptance-plan input. | `task`, `limit`, `engineVersion` |
-| `godomaster_search_knowledge` | Search canonical references with deterministic lexical matching and Chinese/English alias expansion. | `query`, `referenceIds`, `contentTypes`, `limit`, `offset` |
+| `godomaster_catalog` | List lifecycle stages, references, routes, capabilities, templates, and index statistics without loading full documents. | `domain`, `lifecycleStage`, `includeSections` |
+| `godomaster_route_task` | Rank canonical routes for a task and lifecycle stage, and return ready-to-use acceptance-plan input. | `task`, `limit`, `engineVersion`, `lifecycleStage` |
+| `godomaster_search_knowledge` | Search canonical references with deterministic lexical matching and Chinese/English alias expansion. | `query`, `referenceIds` (up to 64), `contentTypes`, `limit`, `offset` |
 | `godomaster_get_reference` | Read a reference overview, checklist, section, or full document with source hashes and line numbers. | `referenceId`, `sectionId`, `part`, `includeRelated`, `maxChars` |
 | `godomaster_get_version_info` | Return release metadata, documented Godot range, version gates, and reported validation evidence. | `engineVersion`, `capability` |
 | `godomaster_detect_godot` | Detect project configuration and version context read-only. It does not launch the Godot editor or a project. | `projectRoot`, `engineVersion` |
 | `godomaster_inspect_project_static` | Perform read-only, paginated and filterable static checks on a Godot project. | `projectRoot`, `engineVersion`, `offset`, `limit`, `status`, `ruleId`, `file`, `confidence`, `includePasses` |
-| `godomaster_plan_acceptance` | Build a version-aware acceptance plan from canonical checklists, optionally with static preflight. All items remain pending. | `task`, `primaryReference`, `companionReferences`, `engineVersion`, `projectRoot`, `risk`, `validationDepth` |
-| `godomaster_evaluate_acceptance` | Evaluate user-supplied evidence against a plan without running commands or Godot. | `plan`, `evidence` |
-| `godomaster_generate_code` | Return a curated canonical code template with source, constraints, dependencies, and acceptance items. No files are written. | `templateId` |
+| `godomaster_plan_acceptance` | Build a stage-aware acceptance plan from canonical checklists, optionally with static preflight. All items remain pending. | `task`, `primaryReference`, `companionReferences`, `engineVersion`, `projectRoot`, `risk`, `validationDepth` |
+| `godomaster_evaluate_acceptance` | Evaluate user-supplied evidence against a plan without running commands or Godot. Supports `not_applicable` with rationale. | `plan`, `evidence` |
+| `godomaster_generate_code` | Return a curated canonical code or Markdown document template with source, constraints, dependencies, and acceptance items. No files are written. | `templateId` |
 | `godomaster_refresh_index` | Atomically rebuild the in-memory canonical index after reference, template, or alias changes. No files are written. | none |
 
 `godomaster_route_task` uses the same deterministic Chinese/English alias expansion as knowledge search and returns `expandedTerms` so clients can see why a route matched.
 
 Every successful tool call returns `schemaVersion: 1`, `structuredContent` that conforms to the tool's advertised concrete output schema, and a text content item containing the same JSON payload for clients that do not consume structured output. Invalid input, unknown references/templates, missing project roots, and rejected paths return `isError: true` with a JSON text payload containing `schemaVersion`, `error.code`, `error.message`, `error.retryable`, and optional safe `error.details`. Error responses do not fabricate success `structuredContent`. Stable error codes are `INVALID_INPUT`, `UNKNOWN_REFERENCE`, `UNKNOWN_TEMPLATE`, `PATH_FORBIDDEN`, `NOT_FOUND`, `IO_ERROR`, `PROJECT_ROOT_REQUIRED`, `PROJECT_ROOT_NOT_ALLOWED`, and `INTERNAL_ERROR`.
 
-Generated templates are GDScript-oriented and include canonical source locations, constraints, dependencies, and acceptance items. They are starting points, not proof that a target project parses or behaves correctly.
+Generated code templates are GDScript-oriented; generated lifecycle templates use Markdown and an HTML source comment. Both include canonical source locations, constraints, dependencies, and acceptance items. They are starting points, not proof that a target project parses, ships, or satisfies its market or legal obligations.
 
-`godomaster_plan_acceptance` treats `validationDepth` as the minimum planned depth. It keeps every checklist item, marks `requiredForValidationDepth`, and assigns `plannedOrder` so clients can sequence work without silently dropping checks. When `projectRoot` is supplied, the plan includes fail/warn `staticPrechecks` plus `preflight` summary, coverage, total/returned/omitted counts, continuation offset, truncation metadata, limitations, and result fingerprint. Prechecks are inputs for review, not automatic acceptance passes.
+`godomaster_plan_acceptance` records the primary reference's lifecycle stage and uses stage-aware default review depth: market review for concept, design review for design, production review for production, release readiness for release, analytics review for live operations, and legal review for governance. It keeps every checklist item, marks `requiredForValidationDepth`, and assigns `plannedOrder` so clients can sequence work without silently dropping checks. When `projectRoot` is supplied for a technical stage, the plan includes fail/warn `staticPrechecks` plus `preflight` summary, coverage, total/returned/omitted counts, continuation offset, truncation metadata, limitations, and result fingerprint. Prechecks are inputs for review, not automatic acceptance passes.
 
-`godomaster_evaluate_acceptance` consumes a complete plan and evidence entries keyed by acceptance item ID. It reconstructs the canonical plan from the loaded references and rejects deleted, reordered, or rewritten acceptance items as stale. It returns a plan fingerprint, canonical freshness, per-item evidence status, required/conditional counts, unmet required items, unresolved conditional items, missing evidence, and an overall `complete | incomplete | failed | blocked` result. A `passed` item without a summary, evidence reference, command, or note is not considered complete. Any failed item produces `failed`, any blocked item prevents completion, and unresolved conditional items produce `incomplete`. The tool never executes the supplied command.
+`godomaster_evaluate_acceptance` consumes a complete plan and evidence entries keyed by acceptance item ID. It reconstructs the canonical plan from the loaded references and rejects deleted, reordered, or rewritten acceptance items as stale. It returns a plan fingerprint, canonical freshness, per-item evidence status, required/conditional/not-applicable counts, unmet required items, waived required items, unresolved conditional items, missing evidence, and an overall `complete | incomplete | failed | blocked` result. `not_applicable` requires a summary, evidence reference, command, or note explaining why; a required item is waived only when that rationale is present. A `passed` item without such evidence is not considered complete. Any failed item produces `failed`, any blocked item prevents completion, and unresolved conditional items produce `incomplete`. The tool never executes the supplied command.
 
 ### Static result pagination
 
@@ -158,6 +158,7 @@ Resources provide read-only URI-addressable access to indexed canonical content.
 
 | Resource | URI | Format |
 |----------|-----|--------|
+| Lifecycle stages | `godomaster://lifecycle` | JSON |
 | Catalog | `godomaster://catalog` | JSON |
 | Version information | `godomaster://version` | JSON |
 | Version gates | `godomaster://version-gates` | JSON |
@@ -174,8 +175,8 @@ The server registers workflow prompts that clients can insert into a conversatio
 
 | Prompt | Purpose |
 |--------|---------|
-| `godomaster_intake` | Collect the minimum Godot project context before implementation. |
-| `godomaster_implement_with_evidence` | Enforce Detect, Route, Implement, Validate, and Report with one primary and at most two companion references. |
+| `godomaster_intake` | Collect lifecycle, product, and technical context before planning or implementation. |
+| `godomaster_implement_with_evidence` | Enforce Stage, Route, Produce, Validate, and Report with the required companion references. |
 | `godomaster_review_change` | Review a supplied diff against version gates, canonical references, and acceptance criteria. |
 | `godomaster_acceptance_report` | Produce an evidence-based report separating passed, failed, not run, and blocked items. |
 
@@ -200,7 +201,7 @@ The server can still read any text file allowed by those rules inside the projec
 
 ## Validation and evidence
 
-A successful MCP response is not Godot validation. Use the acceptance plan to decide which checks are required, then run the appropriate parser, unit, scene, runtime, visual, export, or performance checks separately. Pass the resulting evidence to `godomaster_evaluate_acceptance` for a deterministic report; the evaluation itself does not run or verify the evidence.
+A successful MCP response is not Godot validation. Use the acceptance plan to decide which checks are required, then run the appropriate parser, unit, scene, runtime, visual, export, or performance checks separately. Lifecycle-stage reviews such as design, market, legal, community, analytics, and release-readiness also require the named human evidence and approvals. Pass the resulting evidence to `godomaster_evaluate_acceptance` for a deterministic report; the evaluation itself does not run or verify the evidence.
 
 When reporting results, distinguish:
 
@@ -217,6 +218,14 @@ When reporting results, distinguish:
 - **Canonical edits are not visible:** call `godomaster_refresh_index`, then compare the catalog index hash and `freshness.stale`; restarting the MCP process is also supported.
 - **Static findings seem incomplete:** check `coverage` (not the deprecated `stats`) and the documented limitations; dynamic paths, blocked directories, large files, and truncation can reduce coverage.
 - **Client cannot see the server:** confirm the client configuration was reloaded after adding the `mcpServers` entry.
+
+## Scope and limitations
+
+- Lifecycle references provide general workflow guidance. They do not provide live market data, sales forecasts, or professional legal, tax, or financial advice.
+- The server does not execute marketing, community, support, backend, payment, or storefront operations.
+- C# is not an equivalent content track; code templates and static audit are GDScript-oriented.
+- Console porting and platform certification are outside the current export documentation.
+- Static inspection, acceptance evaluation, and lifecycle routing are read-only prechecks. They do not replace Godot parser, import, runtime, test, export, playtest, legal, or platform review evidence.
 
 ## License
 

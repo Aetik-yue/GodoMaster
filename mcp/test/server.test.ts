@@ -35,7 +35,7 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
     script: await hashFile(join(projectRoot, "player.gd")),
   };
 
-  const client = new Client({ name: "godomaster-mcp-test", version: "2.4.0" });
+  const client = new Client({ name: "godomaster-mcp-test", version: "2.5.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -91,7 +91,7 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
       name: "godomaster_get_version_info",
       arguments: { engineVersion: "4.4.1-stable", capability: "export_storage" },
     });
-    assert.equal(structured(version).release.version, "2.4.0");
+    assert.equal(structured(version).release.version, "2.5.0");
 
     const manualDetection = await client.callTool({
       name: "godomaster_detect_godot",
@@ -137,6 +137,7 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
     assert.ok(planData.acceptanceItems.every((item: { status: string }) => item.status === "pending"));
 
     const resources = await client.listResources();
+    assert.ok(resources.resources.some((resource) => resource.uri === "godomaster://lifecycle"));
     assert.ok(resources.resources.some((resource) => resource.uri === "godomaster://catalog"));
     assert.ok(resources.resources.some((resource) => resource.uri === "godomaster://reference/14-godot-file-io"));
     assert.ok(resources.resources.some((resource) => resource.uri === "godomaster://reference/14-godot-file-io/full"));

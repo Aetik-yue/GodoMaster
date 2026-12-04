@@ -4,6 +4,7 @@ import type { ServerConfig } from "./config.js";
 import { resolveProjectRoot } from "./config.js";
 import { IndexStore } from "./index-store.js";
 import { routeTask } from "./index/route-task.js";
+import { findReference } from "./index/get-reference.js";
 import { evaluateAcceptance } from "./index/evaluate-acceptance.js";
 import { errorPayload, GodoMasterError } from "./errors.js";
 import { catalog } from "./tools/catalog.js";
@@ -103,9 +104,10 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
     "godomaster_catalog",
     {
       title: "GodoMaster Catalog",
-      description: "List GodoMaster references, routes, capabilities, templates, and index statistics without loading full documents.",
+      description: "List lifecycle stages, references, routes, capabilities, templates, and index statistics without loading full documents.",
       inputSchema: z.object({
         domain: z.string().min(1).max(120).optional(),
+        lifecycleStage: z.string().min(1).max(80).optional(),
         includeSections: z.boolean().optional(),
       }),
       outputSchema: catalogOutputSchema,
@@ -123,6 +125,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
         task: z.string().min(3).max(300),
         limit: z.number().int().min(1).max(10).optional(),
         engineVersion: z.string().min(1).max(80).optional(),
+        lifecycleStage: z.string().min(1).max(80).optional(),
       }),
       outputSchema: routeTaskOutputSchema,
       annotations: readOnlyAnnotations,
@@ -137,7 +140,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
       description: "Search canonical GodoMaster references using deterministic lexical matching and transparent Chinese/English alias expansion.",
       inputSchema: z.object({
         query: z.string().min(2).max(200),
-        referenceIds: z.array(z.string()).max(22).optional(),
+        referenceIds: z.array(z.string()).max(64).optional(),
         contentTypes: z.array(z.enum(["heading", "prose", "checklist", "code", "route"])).optional(),
         limit: z.number().int().min(1).max(20).optional(),
         offset: z.number().int().min(0).optional(),
@@ -234,7 +237,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
     "godomaster_plan_acceptance",
     {
       title: "Plan GodoMaster Acceptance",
-      description: "Create a version-aware acceptance plan from canonical checklists. All items remain pending and no Godot process is launched.",
+      description: "Create a lifecycle-stage-aware acceptance plan from canonical checklists. All items remain pending and no Godot process is launched.",
       inputSchema: z.object({
         task: z.string().min(1).max(300),
         primaryReference: z.string().min(1).max(120),
@@ -242,14 +245,16 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
         engineVersion: z.string().min(1).max(80).optional(),
         projectRoot: z.string().min(1).optional(),
         risk: z.enum(["low", "medium", "high"]).optional(),
-        validationDepth: z.enum(["document_review", "static_check", "parser", "unit", "scene", "runtime", "visual", "export", "performance"]).optional(),
+        validationDepth: z.enum(["document_review", "design_review", "market_review", "production_review", "legal_review", "community_review", "analytics_review", "static_check", "parser", "unit", "scene", "runtime", "visual", "export", "release_readiness", "performance"]).optional(),
       }),
       outputSchema: acceptancePlanOutputSchema,
       annotations: readOnlyAnnotations,
     },
     (input) => guarded(async () => {
       const { projectRoot: explicitRoot, ...planInput } = input;
-      if (!explicitRoot) return planAcceptance(indexStore.get(), planInput);
+      const primary = findReference(indexStore.get(), input.primaryReference);
+      const technicalStage = ["foundation", "implementation", "release"].includes(primary.lifecycleStage);
+      if (!explicitRoot || !technicalStage) return planAcceptance(indexStore.get(), planInput);
       const projectRoot = resolveProjectRoot(explicitRoot, config);
       const audit = await inspectProjectStatic(projectRoot, indexStore.get(), input.engineVersion, {
         includePasses: false,
@@ -292,7 +297,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
     "godomaster_generate_code",
     {
       title: "Generate GodoMaster Code Template",
-      description: "Return a curated canonical code template with source, constraints, dependencies, and acceptance items. No files are written.",
+      description: "Return a curated canonical code or document template with source, constraints, dependencies, and acceptance items. No files are written.",
       inputSchema: z.object({
         templateId: z.string().min(1).max(120),
       }),
@@ -320,14 +325,14 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
     "godomaster_intake",
     {
       title: "GodoMaster Intake",
-      description: "Collect the minimum Godot project context before implementation.",
+      description: "Collect the minimum lifecycle, product, and technical context before planning or implementation.",
     },
     () => ({
       messages: [{
         role: "user",
         content: {
           type: "text",
-          text: "Collect the exact Godot version, GDScript or C#, 2D or 3D, renderer, target platforms, project stage, requested behavior, constraints, reproduction steps, non-goals, and required validation depth. Ask only for missing facts that change the solution.",
+          text: "Collect the lifecycle stage, audience, core fantasy, scope, team, budget, timeline, monetization, target platforms, exact Godot version and language when technical work is involved, requested outcome, constraints, non-goals, available evidence, and required review depth. Ask only for missing facts that change the next decision.",
         },
       }],
     }),
@@ -337,14 +342,14 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
     "godomaster_implement_with_evidence",
     {
       title: "Implement With Evidence",
-      description: "Enforce the GodoMaster Detect, Route, Implement, Validate, Report workflow.",
+      description: "Enforce the GodoMaster Stage, Route, Produce, Validate, and Report workflow.",
     },
     () => ({
       messages: [{
         role: "user",
         content: {
           type: "text",
-          text: "Use GodoMaster to detect the project context, route to one primary and at most two companion references, implement the smallest coherent change, validate at the appropriate depth, and report what actually ran, evidence, limitations, and rollback. Never claim a check passed without running it.",
+          text: "Use GodoMaster to identify the lifecycle stage and product context, route to one primary and the necessary companion references, produce the smallest coherent decision or artifact, validate at the stage-appropriate depth, and report what actually ran, evidence, limitations, owners, and rollback. Never claim a check, review, playtest, or approval happened without evidence.",
         },
       }],
     }),
@@ -372,7 +377,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
     "godomaster_acceptance_report",
     {
       title: "Acceptance Report",
-      description: "Produce an evidence-based acceptance report with passed, failed, not run, and blocked states.",
+      description: "Produce an evidence-based acceptance report with passed, failed, blocked, not run, and not-applicable states.",
       argsSchema: z.object({ task: z.string().min(1).max(300), evidence: z.string().max(30_000).optional() }),
     },
     ({ task, evidence }) => ({
@@ -380,7 +385,7 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
         role: "user",
         content: {
           type: "text",
-          text: `Create an acceptance report for: ${task}\n\nSeparate passed, failed, not run, and blocked. Include commands, exit codes, logs, screenshots, or explicit missing evidence. Process startup alone is not acceptance.\n\nEvidence:\n${evidence ?? "No evidence supplied."}`,
+          text: `Create an acceptance report for: ${task}\n\nSeparate passed, failed, blocked, not run, and not applicable. Include commands, exit codes, logs, screenshots, approvals, or explicit missing evidence. Process startup alone is not acceptance.\n\nEvidence:\n${evidence ?? "No evidence supplied."}`,
         },
       }],
     }),

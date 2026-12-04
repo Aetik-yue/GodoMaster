@@ -8,33 +8,39 @@
 
 [**简体中文**](README.md) | **English**
 
-A comprehensive Claude Code skill for Godot 4.3–4.6 game development. Based on the official Godot documentation, it covers the complete game development workflow.
+A Claude Code skill for the full indie-game lifecycle: concept, design, prototyping, production management, Godot 4.3–4.6 implementation, QA, release, launch, live operations, and compliance. It currently includes **33 references**; [lifecycle.json](.claude/skills/godomaster/lifecycle.json) is the canonical stage mapping, while the SKILL and README stage tables are human-readable summaries that must be kept in sync.
 
-## What's Included
+> Engine behavior is version-specific. Business, marketing, legal, and financial references provide workflow guidance, not live market data or professional advice.
+
+## Lifecycle Coverage
+
+| Stage | Main question | References | Deliverables / exit evidence |
+|-------|---------------|------------|------------------------------|
+| **Foundation** | Is the context, version, and validation boundary clear? | 00–02 | Reproducible context and agreed acceptance boundary |
+| **Concept** | Is this game worth making and feasible? | 22 | Concept brief, scope contract, go/revise/pivot/stop |
+| **Design** | Is the core loop understood and validated? | 23–24 | GDD, prototype report, vertical-slice exit criteria |
+| **Production** | Can the team finish the agreed scope? | 25–28 | Milestone plan, asset/UX/content pipelines, reviews |
+| **Implementation** | Is the Godot change correct and supported? | 03–11, 13–16, 18–21 | Smallest coherent change plus parser/test/runtime/visual evidence |
+| **Release** | Is the candidate safe to ship and launch? | 12, 17, 29–30 | QA evidence, RC, go/no-go, storefront and launch runbook |
+| **Live** | Can the game be operated and improved safely? | 31 | Telemetry, event cadence, incident response, patches, postmortem |
+| **Governance** | Are rights, privacy, and platform obligations tracked? | 32 | Rights/compliance register and escalations |
+
+## Technical Domains
 
 | Domain | Coverage |
 |--------|----------|
 | **Project Setup** | Renderer selection, folder structure, .gitignore, autoloads, input map |
 | **Editor** | Shortcuts, panels, debugger, profiler, remote scene tree |
 | **GDScript** | Type system, @export, signals, movement patterns, state machine, object pooling |
-| **Nodes & Scenes** | Full node reference, scene composition, lifecycle, component pattern |
-| **2D** | Sprites, TileMapLayer, terrains, parallax, 2D lighting, particles, camera |
-| **3D** | Model import, PBR materials, lighting, environment, fog, sky, navigation |
-| **Physics** | Collision layers, hitbox/hurtbox, raycasting, rigid bodies, joints |
-| **Animation** | AnimationPlayer, Tween (chain/parallel/ease), AnimationTree, procedural effects |
-| **UI** | Control nodes, layouts, anchors, themes, dialog system, inventory UI |
-| **Audio** | Audio buses, effects, SFX pool, spatial audio, dynamic music layers |
-| **Input** | Input Map, raw input, gamepad, touch, virtual joystick, key rebinding |
-| **Export** | Windows/Mac/Linux/Web/Android/iOS, CI/CD, Steam/itch.io |
-| **Performance** | Profiling, draw calls, MultiMesh, occlusion culling, pooling |
-| **File I/O** | Save/load system, JSON, ConfigFile, CSV, Resources, encryption |
-| **Shaders** | 2D effects (dissolve, outline, water), 3D materials (hologram, force field), post-processing |
-| **Networking** | ENet, RPC, MultiplayerSpawner/Synchronizer, lobby, client prediction |
-| **Testing** | GdUnit4 framework, unit testing, scene testing, mocking, CI/CD pipelines |
-| **Architecture** | Custom Resource architecture, @tool scripts, GDExtension (C++), EditorPlugin, EditorScript |
-| **Localization** | tr(), TranslationServer, .po/.csv import, plural rules, pseudolocalization, RTL |
-| **AI Behavior** | State machines, behavior trees, utility AI, NavigationAgent pathfinding/avoidance, LimboAI |
-| **Asset Pipeline** | ResourceImporter, EditorImportPlugin, custom loaders/savers, addon ecosystem |
+| **Nodes & Scenes** | Common node reference, scene composition, lifecycle, component pattern |
+| **2D / 3D** | Sprites, TileMapLayer, parallax, lighting, models, PBR, environment, navigation |
+| **Physics & Animation** | Collision layers, hitbox/hurtbox, raycasting, rigid bodies, Tween, AnimationTree |
+| **UI / Input / Audio** | Controls, themes, dialogue, remapping, gamepad, touch, buses, spatial audio |
+| **Export & Performance** | Windows/macOS/Linux/Web/Android/iOS, CI/CD, performance budgets |
+| **Data & Networking** | Save migration, JSON, Resources, ENet, RPC, lobby, client prediction |
+| **Architecture & Assets** | Custom Resources, @tool, GDExtension, import plugins, addons |
+| **Testing & Localization** | GdUnit4, scene/integration tests, .po/.csv, plurals, RTL, pseudolocalization |
+| **AI Behavior** | State machines, behavior trees, utility AI, NavigationAgent, LimboAI |
 
 ## Installation
 
@@ -56,14 +62,14 @@ The first command registers this repository as a marketplace. The second install
 Pin the current release tag:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install.sh \
-  | bash -s -- --ref v2.4.0
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.5.0/install.sh \
+  | bash -s -- --ref v2.5.0
 ```
 
 Pin a full commit SHA:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install.sh \
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.5.0/install.sh \
   | bash -s -- --ref <full-commit-sha>
 ```
 
@@ -79,12 +85,12 @@ Examples:
 
 ```bash
 # Check the installation status for the pinned tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install.sh \
-  | bash -s -- --ref v2.4.0 --check
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.5.0/install.sh \
+  | bash -s -- --ref v2.5.0 --check
 
 # Force reinstall the pinned tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.4.0/install.sh \
-  | bash -s -- --ref v2.4.0 --force
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.5.0/install.sh \
+  | bash -s -- --ref v2.5.0 --force
 ```
 
 ### Manual Copy
@@ -96,35 +102,48 @@ mkdir -p "$HOME/.claude/skills"
 cp -R .claude/skills/godomaster "$HOME/.claude/skills/"
 ```
 
-The target should contain 22 reference documents (`00`–`21`):
+The target should contain 33 references (`00`–`32`) and the lifecycle manifest:
 
 ```text
 ~/.claude/skills/
 └── godomaster/
-    ├── SKILL.md              # Main entry (routing + quick reference)
-    └── references/           # 22 detailed reference documents
+    ├── SKILL.md              # Main entry (stages + routing)
+    ├── lifecycle.json        # Eight stages and reference mapping
+    └── references/           # 33 detailed reference documents
         ├── 00-workflow-and-versioning.md
         ├── 01-godot-project-setup.md
-        ├── 02-godot-editor-mastery.md
         ├── ...
-        ├── 18-godot-architecture-tooling.md
-        ├── 19-godot-localization.md           # Localization
-        ├── 20-godot-ai-behavior.md            # AI Behavior System
-        └── 21-godot-asset-pipeline.md         # Asset Pipeline
+        ├── 21-godot-asset-pipeline.md
+        ├── 22-game-concept-preproduction.md
+        ├── 23-game-design-balance.md
+        ├── 24-prototyping-vertical-slices.md
+        ├── 25-production-management-scope.md
+        ├── 26-art-audio-narrative-production.md
+        ├── 27-ux-accessibility.md
+        ├── 28-content-pipelines-data-validation.md
+        ├── 29-qa-release-readiness.md
+        ├── 30-launch-storefront-marketing-community.md
+        ├── 31-live-ops-analytics-monetization.md
+        └── 32-legal-rights-compliance.md
 ```
 
 ## Usage
 
-Type `/godomaster` to invoke the main skill, or mention any Godot topic to auto-load the relevant reference:
+Type `/godomaster` to invoke the main skill, or describe the lifecycle decision you need:
 
+- "validate whether this game concept is worth making" → concept and pre-production
+- "cut the scope to a finishable MVP" → production management
+- "design the core loop and difficulty curve" → game design and balance
+- "plan a playable vertical slice" → prototyping
+- "audit UI accessibility" → UX and accessibility
+- "prepare a Steam page and launch plan" → launch, storefront, and marketing
+- "design post-launch telemetry and events" → live operations
+- "review third-party assets and privacy risk" → rights and compliance
 - "set up a new Godot project" → project setup
 - "write a player movement script" → GDScript + physics
 - "create a dissolve shader" → shaders
 - "implement save game" → file I/O
 - "optimize draw calls" → performance
-- "add localization" → localization
-- "build a behavior tree" → AI behavior
-- "create a custom importer" → asset pipeline
 
 ## Agent Integration (Optional)
 
@@ -135,8 +154,9 @@ If you use Godot-related Agents like `godot-master`, you can wire them to the sk
 
 When detailed technical reference is needed, read the following GodoMaster skill files:
 
-- **Entry point**: `~/.claude/skills/godomaster/SKILL.md` (routing index + quick reference)
-- **Reference directory**: `~/.claude/skills/godomaster/references/`, 22 modules total (00–21)
+- **Entry point**: `~/.claude/skills/godomaster/SKILL.md` (stage + routing index)
+- **Reference directory**: `~/.claude/skills/godomaster/references/`, 33 modules total (00–32)
+- **Lifecycle manifest**: `~/.claude/skills/godomaster/lifecycle.json`, eight stages with reference mapping
 
 | File | Content |
 |------|---------|
@@ -162,6 +182,17 @@ When detailed technical reference is needed, read the following GodoMaster skill
 | `19-godot-localization.md` | Localization, tr(), TranslationServer, plural rules, pseudolocalization |
 | `20-godot-ai-behavior.md` | State machines, behavior trees, utility AI, navigation AI, LimboAI |
 | `21-godot-asset-pipeline.md` | ResourceImporter, EditorImportPlugin, addon ecosystem |
+| `22-game-concept-preproduction.md` | Audience, promise, feasibility, scope, risk, and concept gate |
+| `23-game-design-balance.md` | Core loop, rules, progression, economy, difficulty, tuning |
+| `24-prototyping-vertical-slices.md` | Prototype hypotheses, playtests, vertical slice, productionization |
+| `25-production-management-scope.md` | Milestones, backlog, estimates, risk, and change control |
+| `26-art-audio-narrative-production.md` | Art/audio/narrative direction, specs, outsourcing, handoff |
+| `27-ux-accessibility.md` | Player journeys, onboarding, usability, and accessibility audit |
+| `28-content-pipelines-data-validation.md` | Content schemas, stable IDs, linting, localization sync |
+| `29-qa-release-readiness.md` | QA strategy, device matrix, RC, go/no-go, rollback |
+| `30-launch-storefront-marketing-community.md` | Store page, wishlist, press/creators, community, launch runbook |
+| `31-live-ops-analytics-monetization.md` | Telemetry, funnels, events, incidents, monetization operations |
+| `32-legal-rights-compliance.md` | IP, licenses, privacy, ratings, platform policy, tax checkpoints |
 ```
 
 Once configured, the Agent will consult these references when answering Godot questions, sharing the same knowledge base as the Skill.
@@ -184,7 +215,7 @@ Use [.mcp.json.example](.mcp.json.example) as a template, merge `mcpServers.godo
 
 - `command` uses `node`;
 - `args[0]` points to the absolute path `.../GodoMaster/mcp/dist/index.js`;
-- `env.GODOMASTER_SKILL_ROOT` points to the canonical skill directory `.../GodoMaster/.claude/skills/godomaster`.
+- `env.GODOMASTER_SKILL_ROOT` points to the canonical skill directory `.../GodoMaster/.claude/skills/godomaster`, including `SKILL.md`, `lifecycle.json`, and `references/`.
 - Optional `env.GODOMASTER_GODOT_PATH` explicitly selects the absolute path of a Godot executable; the example uses a placeholder path, so delete the key when it is not needed. It must resolve to a regular file outside the project root, and the probe uses only the fixed `--version` argument without loading the project.
 - Optional `env.GODOMASTER_PROJECT_ROOT` fixes the default project root and acts as the static-inspection sandbox boundary; explicit `projectRoot` values cannot escape it by default.
 - Without a configured project root, explicit `projectRoot` values are rejected unless `env.GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT=1` is intentionally set.
@@ -196,8 +227,8 @@ The repository does not include an active `.mcp.json` and does not enable MCP au
 
 | Tool | Purpose |
 |------|---------|
-| `godomaster_catalog` | List references, routes, capabilities, templates, and index statistics |
-| `godomaster_route_task` | Rank canonical routes for a task and suggest acceptance-plan input |
+| `godomaster_catalog` | List references, routes, capabilities, templates, and index statistics with lifecycle-stage filtering |
+| `godomaster_route_task` | Rank canonical routes for a task and lifecycle stage, and suggest acceptance-plan input |
 | `godomaster_search_knowledge` | Search canonical references with deterministic lexical matching |
 | `godomaster_get_reference` | Read a reference overview, section, checklist, or full document |
 | `godomaster_get_version_info` | Query release metadata, Godot version gates, and validation evidence |
@@ -205,10 +236,18 @@ The repository does not include an active `.mcp.json` and does not enable MCP au
 | `godomaster_inspect_project_static` | Perform read-only static checks on a Godot project |
 | `godomaster_plan_acceptance` | Build an acceptance plan from canonical checklists with optional static preflight |
 | `godomaster_evaluate_acceptance` | Evaluate user-supplied acceptance evidence without running commands or Godot |
-| `godomaster_generate_code` | Return a code template with source and constraints without writing files |
+| `godomaster_generate_code` | Return a code or Markdown document template with source and constraints without writing files |
 | `godomaster_refresh_index` | Atomically refresh the in-memory canonical index without writing files |
 
-The MCP exposes catalog, version, version-gates, reference, full-reference, section-reference, and checklist resources, plus intake, implement-with-evidence, review-change, and acceptance-report prompts. `godomaster_get_reference` supports `overview`, `checklist`, `section`, and `full`. Static inspection supports `offset`, `limit`, status/rule/file/confidence filters, `nextOffset`, and `resultFingerprint` for continuation and page consistency. Static-audit `summary` and `omittedByStatus` are computed before truncation, so serious failures cannot be silently hidden by the result limit. Every successful tool response guarantees `schemaVersion: 1`, `structuredContent` matching its advertised output schema, and equivalent JSON text; failures return `isError: true` with a stable error code. Code templates are GDScript-oriented. Index, templates, and aliases share one snapshot; call `godomaster_refresh_index` to atomically refresh after canonical content changes. Acceptance plans can include static preflight, and acceptance evaluation only organizes user evidence without running tests. Both detect and static inspection are read-only prechecks, not substitutes for Godot parser, import, runtime, test, or export validation.
+The MCP exposes lifecycle, catalog, version, version-gates, reference, full-reference, section-reference, and checklist resources, plus intake, implement-with-evidence, review-change, and acceptance-report prompts. `godomaster_catalog` and `godomaster_route_task` support `lifecycleStage`; `godomaster_get_reference` supports `overview`, `checklist`, `section`, and `full`. Static inspection supports `offset`, `limit`, status/rule/file/confidence filters, `nextOffset`, and `resultFingerprint` for continuation and page consistency. Every successful tool response guarantees `schemaVersion: 1`, `structuredContent` matching its advertised output schema, and equivalent JSON text; failures return `isError: true` with a stable error code. Code and lifecycle-document templates carry canonical source provenance. Index, templates, and aliases share one snapshot; call `godomaster_refresh_index` to atomically refresh after canonical content changes. Acceptance plans use stage-aware defaults, evidence supports `not_applicable`, and evaluation only organizes user evidence without running tests. Both detect and static inspection are read-only prechecks, not substitutes for Godot parser, import, runtime, test, or export validation.
+
+## Scope and Limitations
+
+- **No live market data, sales forecasts, or professional legal, tax, or financial advice.** Lifecycle references provide workflows, checklists, and escalation paths; qualified people must make final decisions.
+- **No automatic marketing, community, support, backend, payment, or storefront operations.** The MCP is read-only and does not publish content or change live configuration.
+- **C# is not currently an equivalent support track.** Code templates and static audit are GDScript-oriented; C# projects still require their own compilation and tests.
+- **Console porting, certification, and platform-holder workflows are outside the current documentation scope.** Covered export targets are the documented desktop, web, and mobile platforms.
+- **The Godot range is documented guidance, not a verified guarantee.** Only explicitly recorded test runs count as engine verification; CI validates GodoMaster itself, not games or every engine/renderer/platform combination.
 
 ## Testing
 
@@ -262,8 +301,9 @@ GodoMaster/
 │   ├── src/                      # MCP server, index, tools, and safety layer
 │   └── test/                     # Unit, integration, and stdio smoke tests
 └── .claude/skills/godomaster/     # Single skill source
-    ├── SKILL.md                  # Main skill (routing + quick reference)
-    └── references/               # 22 detailed reference documents (00–21)
+    ├── SKILL.md                  # Main skill (stages + routing)
+    ├── lifecycle.json            # Eight lifecycle stages and reference mapping
+    └── references/               # 33 detailed reference documents (00–32)
         ├── 00-workflow-and-versioning.md      # Workflow and version gates
         ├── 01-godot-project-setup.md          # Project setup
         ├── 02-godot-editor-mastery.md         # Editor mastery
@@ -285,7 +325,18 @@ GodoMaster/
         ├── 18-godot-architecture-tooling.md   # Architecture and editor tooling
         ├── 19-godot-localization.md           # Localization
         ├── 20-godot-ai-behavior.md            # AI behavior
-        └── 21-godot-asset-pipeline.md         # Asset pipeline
+        ├── 21-godot-asset-pipeline.md         # Asset pipeline
+        ├── 22-game-concept-preproduction.md   # Concept and pre-production
+        ├── 23-game-design-balance.md          # Game design and balance
+        ├── 24-prototyping-vertical-slices.md  # Prototyping and vertical slices
+        ├── 25-production-management-scope.md  # Production management
+        ├── 26-art-audio-narrative-production.md
+        ├── 27-ux-accessibility.md
+        ├── 28-content-pipelines-data-validation.md
+        ├── 29-qa-release-readiness.md
+        ├── 30-launch-storefront-marketing-community.md
+        ├── 31-live-ops-analytics-monetization.md
+        └── 32-legal-rights-compliance.md
 ```
 
 ## Quick Reference

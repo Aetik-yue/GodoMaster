@@ -842,8 +842,6 @@ export async function inspectProjectStatic(
     );
     const missing: string[] = [];
     if (!Array.from(patterns).some(coversGodotDirectory)) missing.push(".godot/");
-    if (!patterns.has("*.import")) missing.push("*.import");
-    if (!patterns.has("export_presets.cfg")) missing.push("export_presets.cfg");
     findings.push({
       ruleId: "project.gitignore",
       status: missing.length === 0 ? "pass" : "warn",
@@ -851,8 +849,8 @@ export async function inspectProjectStatic(
       file: gitignore.relativePath,
       message:
         missing.length === 0
-          ? ".gitignore covers generated Godot files."
-          : `.gitignore is missing recommended entries: ${missing.join(", ")}.`,
+          ? ".gitignore covers generated Godot cache files."
+          : `.gitignore is missing recommended entries: ${missing.join(", ")}. Keep source .import metadata tracked.`,
     });
   }
 

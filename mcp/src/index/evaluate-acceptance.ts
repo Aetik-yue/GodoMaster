@@ -52,6 +52,7 @@ function currentPlan(index: SkillIndex, plan: AcceptancePlan): boolean {
   }
   const identity = (value: AcceptancePlan) => ({
     task: value.task,
+    lifecycleStage: value.lifecycleStage,
     engineVersion: value.engineVersion,
     risk: value.risk,
     validationDepth: value.validationDepth,
@@ -70,9 +71,17 @@ export function evaluateAcceptance(
   if (!input.plan || !Array.isArray(input.plan.acceptanceItems) || !Array.isArray(input.evidence)) {
     throw new GodoMasterError("A complete acceptance plan and evidence array are required.", { code: "INVALID_INPUT" });
   }
-  const plan = input.plan;
+  const plan = input.plan.lifecycleStage
+    ? input.plan
+    : {
+        ...input.plan,
+        lifecycleStage: index.references.find(
+          (reference) => reference.id === input.plan.references.find((item) => item.role === "primary")?.id,
+        )?.lifecycleStage ?? "unassigned",
+      };
   const planFingerprint = sha256(canonicalJson({
     task: plan.task,
+    lifecycleStage: plan.lifecycleStage,
     engineVersion: plan.engineVersion,
     risk: plan.risk,
     validationDepth: plan.validationDepth,
@@ -108,8 +117,9 @@ export function evaluateAcceptance(
   if (unknownEvidenceItemIds.length > 0) warnings.push("Evidence referenced acceptance item IDs that are not present in the plan.");
   if (duplicateEvidenceItemIds.length > 0) warnings.push("Duplicate evidence item IDs were ignored after the first entry.");
 
-  const counts = { passed: 0, failed: 0, blocked: 0, not_run: 0, required: 0, conditional: 0, needs_review: 0 };
+  const counts = { passed: 0, failed: 0, blocked: 0, not_run: 0, not_applicable: 0, required: 0, conditional: 0, needs_review: 0 };
   const unmetRequiredItemIds: string[] = [];
+  const waivedRequiredItemIds: string[] = [];
   const unresolvedConditionalItemIds: string[] = [];
   const missingEvidenceItemIds: string[] = [];
   const items: EvaluatedAcceptanceItem[] = [...plan.acceptanceItems]
@@ -120,8 +130,12 @@ export function evaluateAcceptance(
       const evidenceSufficient = evidenceStatus === "not_run" || (evidence !== null && hasEvidence(evidence));
       counts[evidenceStatus] += 1;
       counts[item.applicability] += 1;
-      if (item.applicability === "required" && (evidenceStatus !== "passed" || !evidenceSufficient)) {
+      if (item.applicability === "required" && evidenceStatus !== "passed" && !(evidenceStatus === "not_applicable" && evidenceSufficient)) {
         unmetRequiredItemIds.push(item.id);
+      }
+      if (item.applicability === "required" && evidenceStatus === "not_applicable" && evidenceSufficient) {
+        waivedRequiredItemIds.push(item.id);
+        warnings.push(`Required acceptance item was waived as not_applicable: ${item.id}`);
       }
       if (evidenceStatus !== "not_run" && !evidenceSufficient) missingEvidenceItemIds.push(item.id);
       if (item.applicability === "conditional" && evidenceStatus === "not_run") {
@@ -144,7 +158,7 @@ export function evaluateAcceptance(
     overall = "failed";
   } else if (counts.blocked > 0) {
     overall = "blocked";
-  } else if (!planCurrent || counts.needs_review > 0 || unresolvedConditionalItemIds.length > 0 || unmetRequiredItemIds.length > 0) {
+  } else if (!planCurrent || counts.needs_review > 0 || unresolvedConditionalItemIds.length > 0 || unmetRequiredItemIds.length > 0 || missingEvidenceItemIds.length > 0) {
     overall = "incomplete";
   } else {
     overall = "complete";
@@ -157,6 +171,7 @@ export function evaluateAcceptance(
     counts,
     items,
     unmetRequiredItemIds,
+    waivedRequiredItemIds,
     unresolvedConditionalItemIds,
     missingEvidenceItemIds,
     unknownEvidenceItemIds,

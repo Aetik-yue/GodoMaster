@@ -12,6 +12,8 @@ test("buildIndex parses routes, fence-safe sections, evidence, and checklists", 
 
   const index = await buildIndex(fixture.root);
   assert.equal(index.stats.referenceCount, 4);
+  assert.equal(index.lifecycle.length, 1);
+  assert.ok(index.references.every((reference) => reference.lifecycleStage === "foundation"));
   assert.equal(index.references[0]?.id, "00-workflow-and-versioning");
   assert.equal(index.release.version, "2.1.0");
   assert.deepEqual(index.release.documentationRange, {

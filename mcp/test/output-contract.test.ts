@@ -32,7 +32,7 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
     Array.from({ length: 105 }, (_, index) => `preload("res://missing_${index}.tscn")`).join("\n"),
   );
 
-  const client = new Client({ name: "godomaster-output-contract", version: "2.4.0" });
+  const client = new Client({ name: "godomaster-output-contract", version: "2.5.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],

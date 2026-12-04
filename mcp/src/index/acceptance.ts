@@ -22,6 +22,12 @@ export interface PlanAcceptanceInput {
 
 const VALIDATION_DEPTHS: AcceptanceMethod[] = [
   "document_review",
+  "design_review",
+  "market_review",
+  "production_review",
+  "legal_review",
+  "community_review",
+  "analytics_review",
   "static_check",
   "parser",
   "unit",
@@ -29,6 +35,7 @@ const VALIDATION_DEPTHS: AcceptanceMethod[] = [
   "runtime",
   "visual",
   "export",
+  "release_readiness",
   "performance",
 ];
 
@@ -36,7 +43,13 @@ function validationDepthRank(method: AcceptanceMethod): number {
   return VALIDATION_DEPTHS.indexOf(method);
 }
 
-function defaultDepth(risk: "low" | "medium" | "high"): AcceptanceMethod {
+function defaultDepth(stage: string, risk: "low" | "medium" | "high"): AcceptanceMethod {
+  if (stage === "concept") return "market_review";
+  if (stage === "design") return "design_review";
+  if (stage === "production") return "production_review";
+  if (stage === "release") return "release_readiness";
+  if (stage === "live") return "analytics_review";
+  if (stage === "governance") return "legal_review";
   if (risk === "low") return "parser";
   if (risk === "high") return "runtime";
   return "unit";
@@ -66,8 +79,10 @@ function versionWarnings(
   selected: ReferenceDoc[],
   engineVersion: string | undefined,
   normalizedEngine: string | null,
+  lifecycleStage: string,
 ): string[] {
   const warnings: string[] = [];
+  if (!["foundation", "implementation", "production", "release"].includes(lifecycleStage)) return warnings;
   if (!engineVersion) {
     warnings.push("Engine version was not supplied; version-sensitive items remain pending.");
   } else if (!normalizedEngine) {
@@ -106,6 +121,7 @@ export function planAcceptance(
   const task = input.task.trim();
   if (!task) throw new Error("task must not be empty.");
   const primary = findReference(index, input.primaryReference);
+  const lifecycleStage = primary.lifecycleStage;
   const workflow = index.references.find((reference) => reference.order === 0) ?? null;
   const limitations: string[] = [];
   const selected: Array<{ reference: ReferenceDoc; role: "workflow" | "primary" | "companion" }> = [];
@@ -135,7 +151,7 @@ export function planAcceptance(
   }
 
   const normalizedEngine = input.engineVersion ? normalizeGodotVersion(input.engineVersion) : null;
-  const warnings = versionWarnings(index, selected.map((item) => item.reference), input.engineVersion, normalizedEngine);
+  const warnings = versionWarnings(index, selected.map((item) => item.reference), input.engineVersion, normalizedEngine, lifecycleStage);
   const acceptanceItems: PlannedAcceptanceItem[] = [];
   for (const { reference } of selected) {
     for (const item of reference.checklist) {
@@ -151,7 +167,7 @@ export function planAcceptance(
   }
 
   const risk = input.risk ?? "medium";
-  const validationDepth = input.validationDepth ?? defaultDepth(risk);
+  const validationDepth = input.validationDepth ?? defaultDepth(lifecycleStage, risk);
   if (!VALIDATION_DEPTHS.includes(validationDepth)) {
     throw new Error(`Unsupported validation depth: ${String(validationDepth)}`);
   }
@@ -180,6 +196,7 @@ export function planAcceptance(
 
   return {
     task,
+    lifecycleStage,
     engineVersion: input.engineVersion ?? null,
     risk,
     validationDepth,

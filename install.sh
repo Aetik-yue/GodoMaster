@@ -202,6 +202,7 @@ json_escape() {
 required_files_error() {
     local root="$1" skill="${1}/SKILL.md" route
     [[ -f "$skill" ]] || { printf 'SKILL.md is missing'; return 1; }
+    [[ -f "${root}/lifecycle.json" ]] || { printf 'lifecycle.json is missing'; return 1; }
     while IFS= read -r route; do
         [[ -n "$route" ]] || continue
         case "$route" in
@@ -411,6 +412,7 @@ BACKUP="$(mktemp -d "${SKILLS_DIR}/.godomaster.backup.XXXXXX")"
 rmdir "$BACKUP"
 
 cp "${SOURCE_SKILL}/SKILL.md" "${STAGING}/SKILL.md"
+cp "${SOURCE_SKILL}/lifecycle.json" "${STAGING}/lifecycle.json"
 mkdir -p "${STAGING}/references"
 cp -R "${SOURCE_SKILL}/references/." "${STAGING}/references/"
 for readme in README.md README.en.md; do

@@ -4,6 +4,31 @@ All notable changes to GodoMaster are documented in this file.
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-04
+
+### Added
+
+- Added `lifecycle.json` with eight canonical indie-game stages and reference mappings.
+- Added 11 lifecycle references covering concept, game design, prototyping, production management, art/audio/narrative production, UX/accessibility, content pipelines, QA/release readiness, launch/marketing/community, live operations, and legal/compliance.
+- Added lifecycle-stage filtering to catalog and task routing.
+- Added the `godomaster://lifecycle` resource.
+- Added lifecycle-aware acceptance methods, stage-aware default review depths, and `not_applicable` evidence with rationale.
+- Added 11 reviewed Markdown document templates with canonical source provenance.
+- Expanded Chinese/English search aliases for lifecycle, business, accessibility, analytics, and compliance terms.
+
+### Changed
+
+- Expanded the canonical library from 22 to 33 references across eight lifecycle stages.
+- Extended acceptance planning and evaluation to preserve lifecycle stage and support non-engineering work.
+- Made the validator derive reference counts from the canonical library and validate lifecycle assignment.
+- Updated the installer to copy and require `lifecycle.json`.
+- Repositioned README coverage around lifecycle stages and explicit professional-review boundaries.
+
+### Fixed
+
+- Aligned `.import` version-control guidance between project setup and asset-pipeline references.
+- Made navigation-avoidance verification conditional on Godot 4.4+ or a documented 4.3 fallback.
+
 ## [2.4.0] - 2026-12-04
 
 ### Added

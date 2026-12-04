@@ -62,7 +62,7 @@ export function toGodoMasterError(error: unknown): GodoMasterError {
   if (/does not exist|not found|missing/i.test(message)) {
     return new GodoMasterError(message, { code: "NOT_FOUND", cause: error });
   }
-  if (/must be|invalid|required when|positive finite|absolute path/i.test(message)) {
+  if (/must be|invalid|required when|positive finite|absolute path|unknown lifecycle stage/i.test(message)) {
     return new GodoMasterError(message, { code: "INVALID_INPUT", cause: error });
   }
   return new GodoMasterError(message, { code: "INTERNAL_ERROR", cause: error });

@@ -147,6 +147,27 @@ export async function createKnowledgeFixture(): Promise<KnowledgeFixture> {
   await mkdir(join(root, "references"), { recursive: true });
   await writeFile(join(root, "SKILL.md"), SKILL, "utf8");
   await writeFile(
+    join(root, "lifecycle.json"),
+    JSON.stringify({
+      schemaVersion: 1,
+      stages: [{
+        id: "foundation",
+        order: 0,
+        name: { en: "Foundation", zh: "基础" },
+        description: { en: "Fixture foundation", zh: "测试基础" },
+        entryEvidence: "Fixture",
+        exitEvidence: "Fixture",
+        referenceIds: [
+          "00-workflow-and-versioning",
+          "03-gdscript-pro",
+          "07-godot-physics",
+          "17-godot-testing",
+        ],
+      }],
+    }),
+    "utf8",
+  );
+  await writeFile(
     join(root, "skill.json"),
     JSON.stringify({
       name: "godomaster",

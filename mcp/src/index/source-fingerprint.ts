@@ -35,6 +35,7 @@ export async function fingerprintSkillSources(
   };
 
   await add(resolve(root, "SKILL.md"));
+  await add(resolve(root, "lifecycle.json"));
   await add(resolve(root, "skill.json"));
   await add(resolve(root, "CHANGELOG.md"));
   await add(resolve(root, ".claude-plugin", "plugin.json"));

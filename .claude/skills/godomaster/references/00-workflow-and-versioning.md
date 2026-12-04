@@ -4,10 +4,11 @@ This document is the cross-domain contract for GodoMaster. Read it before using 
 
 ## Scope and Source of Truth
 
-- Supported documentation range: **Godot 4.3–4.6**.
-- Verified range: only the engine versions explicitly recorded by a test run, CI job, or release note. A documented version is not automatically a verified version.
+- Documented Godot range: **4.3–4.6**. Verified range: only engine versions explicitly recorded by a test run, CI job, or release note.
+- Lifecycle coverage is defined by `lifecycle.json`: foundation, concept, design, production, implementation, release, live, and governance.
+- Business, marketing, community, analytics, and legal documents provide general workflow guidance, not live market data or professional advice.
 - The skill source of truth is `.claude/skills/godomaster/` in the repository.
-- Claude Plugin Marketplace, Shell installation, and manual installation consume the same `SKILL.md` and `references/` tree. Do not create a second content copy.
+- Claude Plugin Marketplace, Shell installation, manual installation, and MCP consume the same canonical tree. Do not create a second content copy.
 
 ## Version Gate
 
@@ -58,26 +59,27 @@ Do not claim that a scene was opened, a game was played, a shader compiled, or a
 
 ### 1. Intake
 
-Collect only context that changes the implementation:
+Collect only context that changes the next decision:
 
-- exact Godot version;
-- GDScript or C#;
-- 2D or 3D;
-- renderer and target platforms;
-- existing architecture and scene ownership;
-- reproduction steps for bugs;
-- required validation depth.
+- lifecycle stage and current project stage;
+- audience, core fantasy, scope, team, budget, timeline, and monetization when relevant;
+- exact Godot version, GDScript or C#, 2D/3D, renderer, and target platforms for technical work;
+- existing architecture, content ownership, and reproduction steps for bugs;
+- required review depth and the person or role responsible for approval.
 
 If critical context is missing, ask once or proceed with clearly labeled assumptions.
 
 ### 2. Route
 
-Read one primary reference and up to two companions. Examples:
+Read one primary reference and only the companions needed for the decision. Examples:
 
 - Save system: 14 + 17 + 18.
 - Gameplay AI: 20 + 04 + 08.
 - Shader effect: 15 + 06 + 12.
 - Plugin/tooling: 18 + 21 + 17.
+- Concept decision: 22 + 23 + 25.
+- Release readiness: 29 + 12 + 17.
+- Launch plan: 30 + 12 + 29.
 
 ### 3. Implement
 
@@ -91,14 +93,17 @@ Read one primary reference and up to two companions. Examples:
 
 Choose the lightest meaningful checks, then deepen them for risky systems:
 
-1. **Parser/compile:** GDScript and shaders.
-2. **Unit:** pure logic such as health, migration, scoring, and serialization.
-3. **Scene/integration:** physics, navigation, UI, input, and lifecycle behavior.
-4. **Runtime/visual:** actual game window, screenshots, and playtesting.
-5. **Export smoke:** target platform launches and reaches the main scene.
-6. **Performance regression:** fixed scene, device, resolution, and metric.
+1. **Document/design/market review:** concept, GDD, scope, positioning, and production artifacts.
+2. **Legal/compliance review:** rights, privacy, ratings, contracts, and platform policy with qualified reviewers.
+3. **Parser/compile:** GDScript and shaders.
+4. **Unit:** pure logic such as health, migration, scoring, and serialization.
+5. **Scene/integration:** physics, navigation, UI, input, and lifecycle behavior.
+6. **Runtime/visual:** actual game window, screenshots, and playtesting.
+7. **Export smoke:** target platform launches and reaches the main scene.
+8. **Release readiness:** QA evidence, store assets, support, rollback, and go/no-go approval.
+9. **Performance regression:** fixed scene, device, resolution, and metric.
 
-A successful process launch is not visual acceptance. Clean logs are not proof of gameplay correctness.
+A successful process launch is not visual acceptance. Clean logs are not proof of gameplay correctness. A completed document is not proof of market fit or legal compliance.
 
 ### 5. Report
 
@@ -106,10 +111,10 @@ Use this completion contract:
 
 ```text
 Context
-Engine version / renderer / platforms / assumptions
+Lifecycle stage / audience / scope / technical assumptions
 
 Change
-Files or systems changed and why
+Artifact, decision, files, or systems changed and why
 
 Validation
 Commands/tests actually run and observed results
@@ -149,9 +154,10 @@ For non-trivial bugs, use a reproducible loop:
 
 - Keep `SKILL.md` under 200 lines.
 - Route every file in `references/` exactly once from `SKILL.md`.
-- End every reference with a `## Verification Checklist`.
+- Assign every reference to exactly one lifecycle stage in `lifecycle.json`.
+- End every reference with a non-empty `## Verification Checklist`.
 - Place `## Related References` immediately before the checklist when present.
-- Update the routing table whenever a reference is added, renamed, or removed.
+- Update the routing table and lifecycle manifest whenever a reference is added, renamed, removed, or reassigned.
 - Keep `skill.json.version` as the version source; CI checks schema-required copies in plugin manifests and the independent `mcp/package.json` package version.
 - Record release-level changes in `CHANGELOG.md` and avoid claiming unperformed engine validation.
 
@@ -170,7 +176,8 @@ For non-trivial bugs, use a reproducible loop:
 
 ## Verification Checklist
 
-- [ ] The installed Godot version was detected or explicitly assumed.
+- [ ] The lifecycle stage and relevant product context were established.
+- [ ] The installed Godot version was detected or explicitly assumed when technical work is involved.
 - [ ] Only relevant references were loaded.
 - [ ] Version-sensitive APIs have a supported fallback or a clear requirement.
 - [ ] Custom code and third-party plugin APIs are distinguishable.
