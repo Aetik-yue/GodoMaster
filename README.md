@@ -200,9 +200,18 @@ cp -R .claude/skills/godomaster "$HOME/.claude/skills/"
 
 配置完成后，Agent 在回答 Godot 问题时会自动查阅这些参考文档，与 Skill 共用同一套知识库。
 
-## MCP 集成（可选，只读 stdio MVP）
+## MCP 集成（可选，本地只读 stdio）
 
 仓库提供独立的 `mcp/` 子包，通过 stdio 向 MCP 客户端暴露 GodoMaster 知识库。该服务只读：不启动 Godot 编辑器或项目、不执行项目代码、不运行测试、不导入资源，也不写入任何项目文件。`detect` 在显式配置 Godot 路径时，最多以固定 `--version` 参数做受限版本探测，不加载项目。插件市场安装不会自动安装、配置或启用此 MCP；需要用户手动配置客户端。
+
+### 选择接入模式
+
+| 模式 | 需要的配置 | 可用能力 |
+|------|------------|----------|
+| **知识库模式** | 只设置 `GODOMASTER_SKILL_ROOT` | 目录、任务路由、知识搜索、参考阅读、版本门禁、模板和验收规划 |
+| **项目只读模式** | 再设置 `GODOMASTER_PROJECT_ROOT` | 在知识库能力上增加项目上下文检测与静态预检，仍不启动 Godot |
+
+只在需要检查具体 Godot 项目时配置项目根；不配置项目根时，知识检索与路由仍可正常使用。
 
 ### 构建与配置
 
@@ -225,6 +234,17 @@ npm run build
 - 如需允许越界，必须显式设置 `env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`，默认关闭。
 
 仓库不提供实际的 `.mcp.json`，也不会自动启用 MCP。完整配置、安全边界与排障说明见 [mcp/README.md](mcp/README.md)。
+
+### 典型使用流程
+
+1. `godomaster_route_task`：输入任务和可选的 `lifecycleStage`，得到应读的 reference、相关路由和验收建议。
+2. `godomaster_get_reference`：用 `overview` 或 `checklist` 按需读取，避免一次拉取全文。
+3. `godomaster_generate_code`：需要起手代码或文档时，获取带 canonical 来源与约束的模板。
+4. `godomaster_inspect_project_static`：项目只读模式下做静态预检；没有配置项目根时跳过这一步。
+5. `godomaster_plan_acceptance`：生成阶段化验收清单。解析、测试、运行、导出和视觉验证仍在 Godot 或 CI 中实际执行。
+6. `godomaster_evaluate_acceptance`：把真实证据交回 MCP，得到 passed、failed、not run、blocked 分类报告。
+
+在对话中可以直接说：“用 GodoMaster MCP 为这个任务做路由和验收计划。”客户端会调用对应工具；MCP 不会自动运行 Godot、执行测试或修改项目。
 
 ### MCP 工具
 

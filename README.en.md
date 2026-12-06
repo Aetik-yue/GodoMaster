@@ -197,9 +197,18 @@ When detailed technical reference is needed, read the following GodoMaster skill
 
 Once configured, the Agent will consult these references when answering Godot questions, sharing the same knowledge base as the Skill.
 
-## MCP Integration (Optional, Read-only stdio MVP)
+## MCP Integration (Optional, Local Read-only stdio)
 
 The repository includes an independent `mcp/` subpackage that exposes the GodoMaster knowledge base to MCP clients over stdio. It is read-only: it does not launch the Godot editor or a project, execute project code, run tests, import resources, or write project files. When a Godot path is explicitly configured, detect may perform a bounded version probe with the fixed `--version` argument; it never loads the project. Plugin marketplace installation does not automatically install, configure, or enable this MCP server; client configuration is a deliberate user action.
+
+### Choose an Access Mode
+
+| Mode | Required configuration | Available capabilities |
+|------|------------------------|------------------------|
+| **Knowledge-only** | Set only `GODOMASTER_SKILL_ROOT` | Catalog, task routing, knowledge search, reference reads, version gates, templates, and acceptance planning |
+| **Project-aware read-only** | Also set `GODOMASTER_PROJECT_ROOT` | Knowledge capabilities plus project context detection and static preflight; Godot is still never launched |
+
+Configure a project root only when you need to inspect a specific Godot project. Knowledge search and routing work without one.
 
 ### Build and Configure
 
@@ -222,6 +231,17 @@ Use [.mcp.json.example](.mcp.json.example) as a template, merge `mcpServers.godo
 - Escaping that boundary requires explicitly setting `env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`; it is disabled by default.
 
 The repository does not include an active `.mcp.json` and does not enable MCP automatically. See [mcp/README.md](mcp/README.md) for full configuration, security boundaries, and troubleshooting.
+
+### Typical Workflow
+
+1. `godomaster_route_task`: provide a task and optional `lifecycleStage` to get the relevant references, routes, and acceptance recommendations.
+2. `godomaster_get_reference`: read only the `overview` or `checklist` you need instead of pulling the full document.
+3. `godomaster_generate_code`: request a code or document starter with canonical provenance and constraints.
+4. `godomaster_inspect_project_static`: run static preflight in project-aware mode; skip this step when no project root is configured.
+5. `godomaster_plan_acceptance`: build the stage-aware acceptance checklist. Parser, test, runtime, export, and visual checks still run in Godot or CI.
+6. `godomaster_evaluate_acceptance`: submit real evidence and receive a passed, failed, not-run, and blocked report.
+
+In a client conversation, you can ask: “Use the GodoMaster MCP to route this task and plan acceptance.” The client calls the corresponding tools; the MCP never launches Godot, runs tests, or modifies the project.
 
 ### MCP Tools
 

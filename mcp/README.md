@@ -11,6 +11,17 @@ The server does not run the Godot editor or a Godot project, execute project cod
 - An existing canonical skill directory at `.claude/skills/godomaster/`.
 - An MCP client that supports stdio servers.
 
+## Access modes
+
+The server supports two practical profiles:
+
+| Mode | Configuration | Capabilities |
+|------|---------------|--------------|
+| Knowledge-only | Set `GODOMASTER_SKILL_ROOT` only | Catalog, routing, search, reference reads, version gates, templates, acceptance planning |
+| Project-aware read-only | Also set `GODOMASTER_PROJECT_ROOT` | All knowledge capabilities plus project context detection and static preflight |
+
+A project root is not required for knowledge, catalog, routing, version, template, or acceptance-evidence requests. Configure one only when the client needs to inspect a specific Godot project. Filesystem tools remain read-only in both modes.
+
 ## Build
 
 From the repository root:
@@ -107,6 +118,17 @@ All tools are annotated as read-only, non-destructive, idempotent, and closed-wo
 | `godomaster_evaluate_acceptance` | Evaluate user-supplied evidence against a plan without running commands or Godot. Supports `not_applicable` with rationale. | `plan`, `evidence` |
 | `godomaster_generate_code` | Return a curated canonical code or Markdown document template with source, constraints, dependencies, and acceptance items. No files are written. | `templateId` |
 | `godomaster_refresh_index` | Atomically rebuild the in-memory canonical index after reference, template, or alias changes. No files are written. | none |
+
+### Typical workflow
+
+1. Call `godomaster_route_task` with the task and optional lifecycle stage to identify the primary route, companion references, and acceptance-plan input.
+2. Read the selected reference through `godomaster_get_reference` using `overview`, `checklist`, or a specific `section`; request `full` only when necessary.
+3. Use `godomaster_generate_code` when a canonical starter template is useful. It returns content and constraints but writes no files.
+4. In project-aware mode, run `godomaster_inspect_project_static` for a read-only preflight.
+5. Call `godomaster_plan_acceptance` to build the stage-aware checklist. Run parser, test, runtime, export, visual, and human reviews outside the server.
+6. Submit the resulting evidence to `godomaster_evaluate_acceptance` for a deterministic passed, failed, not-run, and blocked report.
+
+The server is a knowledge and static-analysis companion. It does not execute the plan, run Godot, or turn evidence into verification on its own.
 
 `godomaster_route_task` uses the same deterministic Chinese/English alias expansion as knowledge search and returns `expandedTerms` so clients can see why a route matched.
 
