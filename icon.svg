@@ -1,60 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title desc">
-  <title id="title">GodoMaster</title>
-  <desc id="desc">A luminous blue-violet glass G with a soft highlight on a deep navy rounded square.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="iconTitle iconDesc">
+  <title id="iconTitle">GodoMaster app icon — Silent G 3D</title>
+  <desc id="iconDesc">A ceramic white three-dimensional Silent G on a deep ink app tile.</desc>
   <defs>
-    <linearGradient id="background" x1="30" y1="18" x2="226" y2="238" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#22143F"/>
-      <stop offset="0.55" stop-color="#121730"/>
-      <stop offset="1" stop-color="#0A1022"/>
-    </linearGradient>
-    <radialGradient id="violetGlow" cx="0" cy="0" r="1" gradientTransform="translate(82 62) rotate(52) scale(170)">
-      <stop offset="0" stop-color="#A78BFA" stop-opacity="0.3"/>
-      <stop offset="1" stop-color="#A78BFA" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="cyanGlow" cx="0" cy="0" r="1" gradientTransform="translate(202 196) rotate(128) scale(120)">
-      <stop offset="0" stop-color="#22D3EE" stop-opacity="0.1"/>
-      <stop offset="1" stop-color="#22D3EE" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="letter" x1="82" y1="64" x2="182" y2="178" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#A5F3FC"/>
-      <stop offset="0.38" stop-color="#60A5FA"/>
-      <stop offset="0.72" stop-color="#8B5CF6"/>
-      <stop offset="1" stop-color="#E879F9"/>
-    </linearGradient>
-    <linearGradient id="shine" x1="92" y1="70" x2="150" y2="112" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.72"/>
-      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="rim" x1="28" y1="16" x2="228" y2="240" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.16"/>
-      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.04"/>
-      <stop offset="1" stop-color="#A78BFA" stop-opacity="0.12"/>
-    </linearGradient>
-    <filter id="dotGlow" x="-200%" y="-200%" width="400%" height="400%">
-      <feGaussianBlur stdDeviation="3.5" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-    <clipPath id="roundedClip">
-      <rect width="256" height="256" rx="54"/>
-    </clipPath>
+    <linearGradient id="bg" x1="120" y1="70" x2="900" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#202A3D"/><stop offset=".5" stop-color="#121927"/><stop offset="1" stop-color="#080D16"/></linearGradient>
+    <radialGradient id="halo" cx="0" cy="0" r="1" gradientTransform="translate(430 330) rotate(48) scale(610)" gradientUnits="userSpaceOnUse"><stop stop-color="#6E82A8" stop-opacity=".2"/><stop offset="1" stop-color="#6E82A8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="rim" x1="100" y1="60" x2="900" y2="980" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity=".2"/><stop offset=".52" stop-color="#FFFFFF" stop-opacity=".03"/><stop offset="1" stop-color="#9AA9C4" stop-opacity=".12"/></linearGradient>
+    <linearGradient id="cFace" x1="86" y1="72" x2="190" y2="194" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFEFA"/><stop offset=".42" stop-color="#F1E9DB"/><stop offset=".78" stop-color="#D3C4B0"/><stop offset="1" stop-color="#AA9983"/></linearGradient>
+    <linearGradient id="cRim" x1="70" y1="76" x2="192" y2="172" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity=".95"/><stop offset=".5" stop-color="#FFFFFF" stop-opacity=".25"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></linearGradient>
+    <radialGradient id="cSheen" cx="0" cy="0" r="1" gradientTransform="translate(104 92) rotate(51) scale(98 70)" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity=".7"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+    <clipPath id="cClip"><path d="M173.96 89.43A60 60 0 1 0 173.96 166.57l-19.92-16.71a34 34 0 1 1 0-43.72Z"/><rect x="161" y="107" width="27" height="18" rx="1"/><rect x="161" y="131" width="20" height="18" rx="1"/></clipPath>
+    <filter id="cSoft" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="1.1"/></filter>
+    <filter id="cExtrude" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="0.38"/></filter>
+    <filter id="shadow" x="-50%" y="-50%" width="200%" height="220%"><feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#000000" flood-opacity=".45"/></filter>
   </defs>
-
-  <g clip-path="url(#roundedClip)">
-    <rect width="256" height="256" fill="url(#background)"/>
-    <rect width="256" height="256" fill="url(#violetGlow)"/>
-    <rect width="256" height="256" fill="url(#cyanGlow)"/>
-
-    <path d="M166 82 A50 50 0 1 0 178 112 L178 124 L140 124"
-          fill="none" stroke="url(#letter)" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M96 74 A50 50 0 0 1 146 66"
-          fill="none" stroke="url(#shine)" stroke-width="2.6" stroke-linecap="round"/>
-
-    <circle cx="176" cy="77" r="4.6" fill="#E0F2FE" filter="url(#dotGlow)"/>
-    <circle cx="176" cy="79" r="2.2" fill="#FFFFFF"/>
-
-    <rect x="1" y="1" width="254" height="254" rx="53" fill="none" stroke="url(#rim)" stroke-width="2"/>
+  <rect width="1024" height="1024" rx="224" fill="url(#bg)"/>
+  <rect width="1024" height="1024" rx="224" fill="url(#halo)"/>
+  <g transform="translate(512 512) scale(4) translate(-128 -128)" filter="url(#shadow)">
+    <g fill="#70604C" filter="url(#cExtrude)"><g transform="translate(1.96 7)"><path d="M173.96 89.43A60 60 0 1 0 173.96 166.57l-19.92-16.71a34 34 0 1 1 0-43.72Z"/><rect x="161" y="107" width="27" height="18" rx="1"/><rect x="161" y="131" width="20" height="18" rx="1"/></g><g transform="translate(1.68 6)"><path d="M173.96 89.43A60 60 0 1 0 173.96 166.57l-19.92-16.71a34 34 0 1 1 0-43.72Z"/><rect x="161" y="107" width="27" height="18" rx="1"/><rect x="161" y="131" width="20" height="18" rx="1"/></g><g transform="translate(1.40 5)"><path d="M173.96 89.43A60 60 0 1 0 173.96 166.57l-19.92-16.71a34 34 0 1 1 0-43.72Z"/><rect x="161" y="107" width="27" height="18" rx="1"/><rect x="161" y="131" width="20" height="18" rx="1"/></g><g transform="translate(1.12 4)"><path d="M173.96 89.43A60 60 0 1 0 173.96 166.57l-19.92-16.71a34 34 0 1 1 0-43.72Z"/><rect x="161" y="107" width="27" height="18" rx="1"/><rect x="161" y="131" width="20" height="18" rx="1"/></g><g transform="translate(0.84 3)"><path d="M173.96 89.43A60 60 0 1 0 173.96 166.57l-19.92-16.71a34 34 0 1 1 0-43.72Z"/><rect x="161" y="107" width="27" height="18" rx="1"/><rect x="161" y="131" width="20" height="18" rx="1"/></g><g transform="translate(0.56 2)"><path d="M173.96 89.43A60 60 0 1 0 173.96 166.57l-19.92-16.71a34 34 0 1 1 0-43.72Z"/><rect x="161" y="107" width="27" height="18" rx="1"/><rect x="161" y="131" width="20" height="18" rx="1"/></g><g transform="translate(0.28 1)"><path d="M173.96 89.43A60 60 0 1 0 173.96 166.57l-19.92-16.71a34 34 0 1 1 0-43.72Z"/><rect x="161" y="107" width="27" height="18" rx="1"/><rect x="161" y="131" width="20" height="18" rx="1"/></g></g>
+    <g><path fill="url(#cFace)" d="M173.96 89.43A60 60 0 1 0 173.96 166.57l-19.92-16.71a34 34 0 1 1 0-43.72Z"/><rect fill="url(#cFace)" x="161" y="107" width="27" height="18" rx="1"/><rect fill="url(#cFace)" x="161" y="131" width="20" height="18" rx="1"/></g>
+    <g clip-path="url(#cClip)">
+      <ellipse cx="101" cy="91" rx="74" ry="54" fill="url(#cSheen)" transform="rotate(-36 101 91)"/>
+      <g fill="none" stroke="url(#cRim)" stroke-width="2.4" filter="url(#cSoft)"><path d="M173.96 89.43A60 60 0 1 0 173.96 166.57l-19.92-16.71a34 34 0 1 1 0-43.72Z"/><rect x="161" y="107" width="27" height="18" rx="1"/><rect x="161" y="131" width="20" height="18" rx="1"/></g>
+    </g>
   </g>
+  <rect x="5" y="5" width="1014" height="1014" rx="219" fill="none" stroke="url(#rim)" stroke-width="10"/>
 </svg>
