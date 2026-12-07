@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readdir, realpath } from "node:fs/promises";
-import { basename, dirname, isAbsolute, relative, resolve } from "node:path";
+import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { GodoMasterError } from "../errors.js";
 import { normalizeGodotVersion } from "../godot/version.js";
 import { isInsideRoot } from "../config.js";
@@ -43,8 +43,8 @@ const BLOCKED_SCAFFOLD_SEGMENTS = new Set([
   ".godomaster", ".ssh", ".gnupg",
 ]);
 
-function assertAllowedScaffoldTarget(root: string, target: string): void {
-  for (const segment of relative(root, target).split(/[\\/]+/).filter(Boolean)) {
+function assertAllowedScaffoldPath(target: string): void {
+  for (const segment of target.split(/[\\/]+/).filter(Boolean)) {
     const folded = segment.toLowerCase();
     if (BLOCKED_SCAFFOLD_SEGMENTS.has(folded) || /^\.env(?:\.|$)/.test(folded)) {
       throw new GodoMasterError(`Blocked project-creation path segment: ${segment}`, { code: "PATH_FORBIDDEN" });
@@ -112,18 +112,15 @@ async function resolveScaffoldRoot(explicitPath: string | undefined, configuredR
   if (explicitPath && !isAbsolute(explicitPath)) {
     throw new GodoMasterError("Project root must be an absolute path.", { code: "INVALID_INPUT" });
   }
-  const selected = explicitPath ? resolve(explicitPath) : resolve(configuredRoot);
+  const selected = explicitPath ? resolve(explicitPath) : await realpath(configuredRoot);
   if (!isAbsolute(selected)) {
     throw new GodoMasterError("Project root must be an absolute path.", { code: "INVALID_INPUT" });
   }
-  if (selected.replace(/\\/g, "/").startsWith("//") && process.platform === "win32") {
+  if (explicitPath && selected.replace(/\\/g, "/").startsWith("//") && process.platform === "win32") {
     throw new GodoMasterError("UNC and Windows device namespace project roots are not allowed.", { code: "PATH_FORBIDDEN" });
   }
+  assertAllowedScaffoldPath(selected);
   const realConfiguredRoot = await realpath(configuredRoot);
-  if (!isInsideRoot(realConfiguredRoot, selected)) {
-    throw new GodoMasterError("Project creation must stay inside the configured project root.", { code: "PATH_FORBIDDEN" });
-  }
-  assertAllowedScaffoldTarget(realConfiguredRoot, selected);
   try {
     const info = await lstat(selected);
     if (!info.isDirectory()) throw new GodoMasterError("Project root is not a directory.", { code: "INVALID_INPUT" });
@@ -131,6 +128,7 @@ async function resolveScaffoldRoot(explicitPath: string | undefined, configuredR
     if (!isInsideRoot(realConfiguredRoot, realSelected)) {
       throw new GodoMasterError("Project creation must stay inside the configured project root.", { code: "PATH_FORBIDDEN" });
     }
+    assertAllowedScaffoldPath(realSelected);
     const entries = await readdir(realSelected);
     if (entries.length > 0) {
       throw new GodoMasterError("Project root must be empty for project creation.", { code: "WRITE_CONFLICT" });
@@ -149,7 +147,9 @@ async function resolveScaffoldRoot(explicitPath: string | undefined, configuredR
     if (!isInsideRoot(realConfiguredRoot, realParent)) {
       throw new GodoMasterError("Project creation must stay inside the configured project root.", { code: "PATH_FORBIDDEN" });
     }
-    return { root: resolve(realParent, basename(selected)), create: true };
+    const target = resolve(realParent, basename(selected));
+    assertAllowedScaffoldPath(target);
+    return { root: target, create: true };
   }
 }
 
