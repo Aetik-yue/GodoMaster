@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -11,12 +11,16 @@ import {
   catalogOutputSchema,
   generatedCodeOutputSchema,
   godotDetectionOutputSchema,
+  godotLaunchOutputSchema,
   indexRefreshOutputSchema,
+  readProjectFileOutputSchema,
   referenceOutputSchema,
   routeTaskOutputSchema,
   searchOutputSchema,
   staticAuditOutputSchema,
   versionInfoOutputSchema,
+  writeCodeOutputSchema,
+  createProjectOutputSchema,
 } from "../src/schemas.js";
 
 const repoRoot = resolve(import.meta.dirname, "../..");
@@ -25,6 +29,11 @@ const serverEntry = join(repoRoot, "mcp", "dist", "index.js");
 
 test("all MCP tools advertise and return schema-versioned structured output", { timeout: 30_000 }, async () => {
   const projectRoot = await mkdtemp(join(tmpdir(), "godomaster-output-contract-"));
+  const externalRoot = await mkdtemp(join(tmpdir(), "godomaster-output-contract-external-"));
+  const godotPath = join(externalRoot, "Godot.exe");
+  await writeFile(godotPath, "fake godot", "utf8");
+  if (process.platform !== "win32") await chmod(godotPath, 0o755);
+  const scaffoldRoot = join(projectRoot, "new-project");
   await writeFile(join(projectRoot, "project.godot"), 'config_version=5\n\n[application]\nrun/main_scene="res://main.tscn"\n');
   await writeFile(join(projectRoot, "main.tscn"), '[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n');
   await writeFile(
@@ -32,7 +41,7 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
     Array.from({ length: 105 }, (_, index) => `preload("res://missing_${index}.tscn")`).join("\n"),
   );
 
-  const client = new Client({ name: "godomaster-output-contract", version: "2.5.0" });
+  const client = new Client({ name: "godomaster-output-contract", version: "2.6.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -40,6 +49,9 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
     env: {
       GODOMASTER_SKILL_ROOT: skillRoot,
       GODOMASTER_PROJECT_ROOT: projectRoot,
+      GODOMASTER_ENABLE_WRITES: "1",
+      GODOMASTER_ENABLE_PROCESS_LAUNCH: "1",
+      GODOMASTER_GODOT_PATH: godotPath,
     },
     stderr: "pipe",
   });
@@ -71,6 +83,28 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
         schema: acceptancePlanOutputSchema,
       },
       { name: "godomaster_generate_code", args: { templateId: "health-component" }, schema: generatedCodeOutputSchema },
+      { name: "godomaster_read_project_file", args: { path: "player.gd", limit: 5 }, schema: readProjectFileOutputSchema },
+      {
+        name: "godomaster_create_project",
+        args: {
+          projectRoot: scaffoldRoot,
+          projectName: "Output Contract",
+          renderer: "gl_compatibility",
+          engineVersion: "4.4",
+          dryRun: true,
+        },
+        schema: createProjectOutputSchema,
+      },
+      {
+        name: "godomaster_write_code",
+        args: { files: [{ path: "scripts/contract.gd", content: "extends Node\n" }], dryRun: true },
+        schema: writeCodeOutputSchema,
+      },
+      {
+        name: "godomaster_launch_project",
+        args: { mode: "game", dryRun: true },
+        schema: godotLaunchOutputSchema,
+      },
       { name: "godomaster_refresh_index", args: {}, schema: indexRefreshOutputSchema },
     ] as const;
 
@@ -117,5 +151,6 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
   } finally {
     await client.close();
     await rm(projectRoot, { recursive: true, force: true });
+    await rm(externalRoot, { recursive: true, force: true });
   }
 });

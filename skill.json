@@ -2,7 +2,7 @@
   "name": "godomaster",
   "displayName": "GodoMaster",
   "description": "GodoMaster — indie game lifecycle and Godot 4.3–4.6 development intelligence: concept, design, prototyping, production, GDScript, nodes/scenes, 2D/3D, physics, animation, UI, audio, input, shaders, networking, performance, export, file I/O, testing, accessibility, launch, live operations, localization, AI behavior, asset pipeline, and compliance.",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "author": "yanha",
   "license": "MIT",
   "repository": "https://github.com/Aetik-yue/GodoMaster",

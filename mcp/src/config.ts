@@ -8,6 +8,8 @@ export interface ServerConfig {
   projectRoot: string | null;
   allowProjectRootOverride: boolean;
   allowUnconfiguredProjectRoot: boolean;
+  writesEnabled: boolean;
+  processLaunchEnabled: boolean;
   godotPath: string | null;
 }
 
@@ -59,17 +61,27 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ServerConfi
   const godotPath = configuredGodotPath
     ? existingFile(configuredGodotPath, "GodoMaster Godot path")
     : null;
+  const writesEnabled = env.GODOMASTER_ENABLE_WRITES === "1";
+  const processLaunchEnabled = env.GODOMASTER_ENABLE_PROCESS_LAUNCH === "1";
+  if ((writesEnabled || processLaunchEnabled) && !projectRoot) {
+    throw new GodoMasterError(
+      "GODOMASTER_PROJECT_ROOT or CLAUDE_PROJECT_DIR is required when writes or process launch are enabled.",
+      { code: "PROJECT_ROOT_REQUIRED" },
+    );
+  }
 
   return {
     skillRoot,
     projectRoot,
     allowProjectRootOverride: env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE === "1",
     allowUnconfiguredProjectRoot: env.GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT === "1",
+    writesEnabled,
+    processLaunchEnabled,
     godotPath,
   };
 }
 
-function isInsideRoot(root: string, candidate: string): boolean {
+export function isInsideRoot(root: string, candidate: string): boolean {
   const rel = relative(root, candidate);
   if (process.platform === "win32") {
     const folded = rel.toLowerCase();

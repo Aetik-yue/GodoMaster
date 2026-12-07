@@ -1,9 +1,9 @@
 {
   "name": "godomaster-mcp",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "private": true,
   "type": "module",
-  "description": "Read-only indie-game lifecycle and Godot knowledge, static audit, routing, and acceptance MCP server for GodoMaster.",
+  "description": "Indie-game lifecycle and Godot knowledge MCP server with read-only analysis by default plus opt-in sandboxed code writing and project launch for GodoMaster.",
   "license": "MIT",
   "engines": {
     "node": ">=22"

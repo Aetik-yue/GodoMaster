@@ -21,7 +21,7 @@ function toolError(result: Awaited<ReturnType<Client["callTool"]>>): string {
 }
 
 test("MCP consumer contract exposes stable tools, prompts, resources, and errors", { timeout: 30_000 }, async () => {
-  const client = new Client({ name: "godomaster-contract", version: "2.5.0" });
+  const client = new Client({ name: "godomaster-contract", version: "2.6.0" });
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -33,22 +33,40 @@ test("MCP consumer contract exposes stable tools, prompts, resources, and errors
     const listed = await client.listTools();
     assert.deepEqual(listed.tools.map((tool) => tool.name).sort(), [
       "godomaster_catalog",
+      "godomaster_create_project",
       "godomaster_detect_godot",
       "godomaster_evaluate_acceptance",
       "godomaster_generate_code",
       "godomaster_get_reference",
       "godomaster_get_version_info",
       "godomaster_inspect_project_static",
+      "godomaster_launch_project",
       "godomaster_plan_acceptance",
+      "godomaster_read_project_file",
       "godomaster_refresh_index",
       "godomaster_route_task",
       "godomaster_search_knowledge",
+      "godomaster_write_code",
     ]);
+    const mutating = new Set(["godomaster_create_project", "godomaster_write_code"]);
+    const launching = new Set(["godomaster_launch_project"]);
     for (const tool of listed.tools) {
-      assert.equal(tool.annotations?.readOnlyHint, true);
-      assert.equal(tool.annotations?.destructiveHint, false);
-      assert.equal(tool.annotations?.idempotentHint, true);
-      assert.equal(tool.annotations?.openWorldHint, false);
+      if (launching.has(tool.name)) {
+        assert.equal(tool.annotations?.readOnlyHint, false);
+        assert.equal(tool.annotations?.destructiveHint, true);
+        assert.equal(tool.annotations?.idempotentHint, false);
+        assert.equal(tool.annotations?.openWorldHint, true);
+      } else if (mutating.has(tool.name)) {
+        assert.equal(tool.annotations?.readOnlyHint, false);
+        assert.equal(tool.annotations?.destructiveHint, true);
+        assert.equal(tool.annotations?.idempotentHint, false);
+        assert.equal(tool.annotations?.openWorldHint, false);
+      } else {
+        assert.equal(tool.annotations?.readOnlyHint, true);
+        assert.equal(tool.annotations?.destructiveHint, false);
+        assert.equal(tool.annotations?.idempotentHint, true);
+        assert.equal(tool.annotations?.openWorldHint, false);
+      }
       assert.ok(tool.outputSchema);
     }
     const searchSchema = listed.tools.find((tool) => tool.name === "godomaster_search_knowledge")?.inputSchema;

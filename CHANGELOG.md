@@ -4,6 +4,28 @@ All notable changes to GodoMaster are documented in this file.
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-07
+
+### Added
+
+- Added `godomaster_read_project_file` for project-relative UTF-8 reads with line pagination, truncation metadata, and source/content SHA-256 hashes.
+- Added `godomaster_create_project` for minimal Godot 4.3–4.6 project scaffolding with Forward+, Mobile, and GL Compatibility renderers, dry-run planning, and strict empty-directory rules.
+- Added `godomaster_write_code` for atomic, transactional creates and hash-protected overwrites of allowlisted code and text files.
+- Added `godomaster_launch_project` for fixed-argv Godot editor or game launch with startup confirmation, a minimal environment, and explicit `runtimeVerified: false`.
+- Added `GODOMASTER_ENABLE_WRITES` and `GODOMASTER_ENABLE_PROCESS_LAUNCH` opt-in gates; both require a configured project root.
+- Added write-sandbox path validation, extension allowlists, per-file/per-batch limits, symbolic-link rejection, batch rollback, and dry-run previews.
+
+### Changed
+
+- The MCP remains read-only by default; controlled writes and process launch are available only under explicit environment switches.
+- Documentation now distinguishes project read, write, and launch modes and treats write/launch success as non-validation evidence.
+- Extended MCP contract, security-boundary, output-contract, rollback, launch-provider, and packed-smoke coverage for the new tools.
+
+### Security
+
+- Write tools cannot escape the configured project sandbox and provide no delete, binary, arbitrary-extension, or arbitrary-path capability.
+- Launch accepts only `GODOMASTER_GODOT_PATH`, rejects project-internal or script-wrapper executables, never searches PATH, and never uses a shell or caller-supplied argv.
+
 ## [2.5.0] - 2026-12-04
 
 ### Added

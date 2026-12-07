@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -11,7 +11,7 @@ const skillRoot = join(repoRoot, ".claude", "skills", "godomaster");
 const serverEntry = join(repoRoot, "mcp", "dist", "index.js");
 
 async function connect(env: Record<string, string>) {
-  const client = new Client({ name: "godomaster-security-boundary", version: "2.5.0" });
+  const client = new Client({ name: "godomaster-security-boundary", version: "2.6.0" });
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -63,6 +63,42 @@ test("stdio enforces project-root containment and protected roots without poison
 
     const catalog = await client.callTool({ name: "godomaster_catalog", arguments: {} });
     assert.notEqual(catalog.isError, true);
+  } finally {
+    await client.close();
+    await rm(sandbox, { recursive: true, force: true });
+  }
+});
+
+test("stdio gates writes and process launch behind explicit opt-in", { timeout: 30_000 }, async () => {
+  const sandbox = await mkdtemp(join(tmpdir(), "godomaster-security-gates-"));
+  const root = join(sandbox, "project");
+  const godot = join(sandbox, "Godot.exe");
+  await mkdir(root);
+  await writeFile(join(root, "project.godot"), "config_version=5\n");
+  await writeFile(join(root, "keep.txt"), "keep\n");
+  await writeFile(join(sandbox, "outside.txt"), "outside\n");
+  await writeFile(godot, "fake godot", "utf8");
+  if (process.platform !== "win32") await chmod(godot, 0o755);
+
+  const client = await connect({ GODOMASTER_PROJECT_ROOT: root, GODOMASTER_GODOT_PATH: godot });
+  try {
+    const write = await client.callTool({
+      name: "godomaster_write_code",
+      arguments: { files: [{ path: "scripts/blocked.gd", content: "extends Node\n" }] },
+    });
+    assert.equal(errorCode(write), "WRITES_DISABLED");
+    const scaffold = await client.callTool({
+      name: "godomaster_create_project",
+      arguments: { projectName: "Blocked", renderer: "mobile", engineVersion: "4.4" },
+    });
+    assert.equal(errorCode(scaffold), "WRITES_DISABLED");
+    const launch = await client.callTool({ name: "godomaster_launch_project", arguments: { mode: "game" } });
+    assert.equal(errorCode(launch), "PROCESS_LAUNCH_DISABLED");
+    const escape = await client.callTool({
+      name: "godomaster_read_project_file",
+      arguments: { path: "../outside.txt" },
+    });
+    assert.equal(errorCode(escape), "PATH_FORBIDDEN");
   } finally {
     await client.close();
     await rm(sandbox, { recursive: true, force: true });

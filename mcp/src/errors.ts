@@ -7,6 +7,12 @@ export type GodoMasterErrorCode =
   | "IO_ERROR"
   | "PROJECT_ROOT_REQUIRED"
   | "PROJECT_ROOT_NOT_ALLOWED"
+  | "WRITES_DISABLED"
+  | "WRITE_CONFLICT"
+  | "WRITE_LIMIT_EXCEEDED"
+  | "WRITE_ROLLBACK_FAILED"
+  | "PROCESS_LAUNCH_DISABLED"
+  | "PROCESS_START_FAILED"
   | "INTERNAL_ERROR";
 
 export interface GodoMasterErrorOptions {

@@ -496,6 +496,74 @@ export const godotDetectionOutputSchema = z.object({
   warnings: stringArray,
 });
 
+export const readProjectFileOutputSchema = z.object({
+  schemaVersion,
+  path: z.string(),
+  lineStart: z.number().int(),
+  lineEnd: z.number().int(),
+  totalLines: z.number().int(),
+  content: z.string(),
+  truncated: z.boolean(),
+  nextOffset: z.number().int().optional(),
+  sourceContentHash: z.string(),
+  contentHash: z.string(),
+});
+
+const writeFileResultSchema = z.object({
+  path: z.string(),
+  action: z.enum(["create", "overwrite", "unchanged"]),
+  bytes: z.number().int(),
+  sha256: z.string(),
+  previousSha256: z.string().nullable(),
+});
+
+export const writeCodeOutputSchema = z.object({
+  schemaVersion,
+  root: z.string(),
+  dryRun: z.boolean(),
+  applied: z.boolean(),
+  files: z.array(writeFileResultSchema),
+  totalBytes: z.number().int(),
+  warnings: stringArray,
+});
+
+export const createProjectOutputSchema = z.object({
+  schemaVersion,
+  projectRoot: z.string(),
+  applied: z.boolean(),
+  dryRun: z.boolean(),
+  project: z.object({
+    name: z.string(),
+    engineVersion: z.string(),
+    renderer: z.enum(["forward_plus", "mobile", "gl_compatibility"]),
+    mainScene: z.string(),
+  }),
+  files: z.array(writeFileResultSchema),
+  totalBytes: z.number().int(),
+  nextSteps: stringArray,
+  warnings: stringArray,
+});
+
+export const godotLaunchOutputSchema = z.object({
+  schemaVersion,
+  mode: z.enum(["editor", "game"]),
+  launchEnabled: z.boolean(),
+  launched: z.boolean(),
+  dryRun: z.boolean(),
+  pid: z.number().int().nullable(),
+  executablePath: z.string(),
+  projectRoot: z.string(),
+  argv: stringArray,
+  shell: z.literal(false),
+  detached: z.literal(true),
+  stdio: z.literal("ignore"),
+  startupConfirmed: z.boolean(),
+  runtimeVerified: z.literal(false),
+  projectCodeMayExecute: z.literal(true),
+  projectFilesMayBeWrittenByGodot: z.literal(true),
+  warnings: stringArray,
+});
+
 export const referenceResourceOutputSchema = z.object({
   schemaVersion,
   referenceId: z.string(),
