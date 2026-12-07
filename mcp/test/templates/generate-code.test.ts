@@ -430,7 +430,7 @@ test("packed package passes real stdio smoke from an unrelated non-ASCII cwd", {
     const packed = JSON.parse(stdout.slice(jsonStart)) as Array<{ filename: string }>;
     const tarball = packed[0]?.filename;
     assert.ok(tarball);
-    await execFileAsync("tar", ["-xzf", join(packRoot, tarball), "-C", installedPackage, "--strip-components=1"]);
+    await execFileAsync("tar", ["-xzf", tarball, "-C", "installed package", "--strip-components=1"], { cwd: packRoot });
     await symlink(
       join(mcpRoot, "node_modules"),
       join(installedPackage, "node_modules"),

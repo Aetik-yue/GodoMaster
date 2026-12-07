@@ -14,6 +14,10 @@ import { getVersionInfo } from "./tools/get-version-info.js";
 import { planAcceptance } from "./tools/plan-acceptance.js";
 import { inspectProjectStatic } from "./tools/inspect-project-static.js";
 import { generateCode } from "./tools/generate-code.js";
+import { readProjectFile } from "./tools/read-project-file.js";
+import { createProject } from "./tools/create-project.js";
+import { writeCode } from "./tools/write-code.js";
+import { launchGodot } from "./godot/launch-provider.js";
 import { detectGodot } from "./godot/detect-context.js";
 import { registerResources } from "./resources/register-resources.js";
 import {
@@ -30,6 +34,10 @@ import {
   searchOutputSchema,
   staticAuditOutputSchema,
   versionInfoOutputSchema,
+  readProjectFileOutputSchema,
+  writeCodeOutputSchema,
+  createProjectOutputSchema,
+  godotLaunchOutputSchema,
 } from "./schemas.js";
 
 const readOnlyAnnotations = {
@@ -37,6 +45,20 @@ const readOnlyAnnotations = {
   destructiveHint: false,
   idempotentHint: true,
   openWorldHint: false,
+} as const;
+
+const writeAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: false,
+  openWorldHint: false,
+} as const;
+
+const launchAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: false,
+  openWorldHint: true,
 } as const;
 
 function textResult(data: unknown) {
@@ -305,6 +327,95 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
       annotations: readOnlyAnnotations,
     },
     (input) => guarded(() => generateCode(input.templateId, indexStore.get())),
+  );
+
+  server.registerTool(
+    "godomaster_read_project_file",
+    {
+      title: "Read Project Text File",
+      description: "Read a UTF-8 text file inside the configured project root with line pagination and SHA-256. Read-only.",
+      inputSchema: z.object({
+        projectRoot: z.string().min(1).optional(),
+        path: z.string().min(1).max(500),
+        offset: z.number().int().min(0).optional(),
+        limit: z.number().int().min(1).max(2_000).optional(),
+        maxChars: z.number().int().min(1_000).max(30_000).optional(),
+      }),
+      outputSchema: readProjectFileOutputSchema,
+      annotations: readOnlyAnnotations,
+    },
+    (input) => guarded(async () => {
+      const projectRoot = resolveProjectRoot(input.projectRoot, config);
+      const { projectRoot: _projectRoot, ...readInput } = input;
+      return readProjectFile(projectRoot, readInput);
+    }),
+  );
+
+  server.registerTool(
+    "godomaster_create_project",
+    {
+      title: "Create Godot Project Scaffold",
+      description: "Create a minimal Godot 4 project scaffold inside the configured project sandbox. Requires GODOMASTER_ENABLE_WRITES=1; dryRun is supported.",
+      inputSchema: z.object({
+        projectRoot: z.string().min(1).optional(),
+        projectName: z.string().min(1).max(120),
+        renderer: z.enum(["forward_plus", "mobile", "gl_compatibility"]),
+        engineVersion: z.string().min(1).max(80),
+        dryRun: z.boolean().optional(),
+      }),
+      outputSchema: createProjectOutputSchema,
+      annotations: writeAnnotations,
+    },
+    (input) => guarded(() => createProject(input, config.projectRoot, config.writesEnabled)),
+  );
+
+  server.registerTool(
+    "godomaster_write_code",
+    {
+      title: "Write Project Code Files",
+      description: "Create or replace allowlisted UTF-8 code and text files inside the configured project sandbox. Existing files require expectedSha256. Requires GODOMASTER_ENABLE_WRITES=1; dryRun is supported.",
+      inputSchema: z.object({
+        projectRoot: z.string().min(1).optional(),
+        files: z.array(z.object({
+          path: z.string().min(1).max(500),
+          content: z.string().max(524_288),
+          expectedSha256: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
+        })).min(1).max(20),
+        dryRun: z.boolean().optional(),
+      }),
+      outputSchema: writeCodeOutputSchema,
+      annotations: writeAnnotations,
+    },
+    (input) => guarded(async () => {
+      const projectRoot = resolveProjectRoot(input.projectRoot, config);
+      return writeCode(projectRoot, { files: input.files, dryRun: input.dryRun }, config.writesEnabled);
+    }),
+  );
+
+  server.registerTool(
+    "godomaster_launch_project",
+    {
+      title: "Launch Godot Project",
+      description: "Launch the configured Godot executable with fixed argv for editor or game mode. Requires GODOMASTER_ENABLE_PROCESS_LAUNCH=1; dryRun validates and returns argv without spawning.",
+      inputSchema: z.object({
+        projectRoot: z.string().min(1).optional(),
+        mode: z.enum(["editor", "game"]),
+        dryRun: z.boolean().optional(),
+      }),
+      outputSchema: godotLaunchOutputSchema,
+      annotations: launchAnnotations,
+    },
+    (input) => guarded(async () => {
+      if (!config.projectRoot) {
+        throw new GodoMasterError("A configured project root is required for process launch.", { code: "PROJECT_ROOT_REQUIRED" });
+      }
+      const projectRoot = resolveProjectRoot(input.projectRoot, config);
+      return launchGodot(input, {
+        projectRoot,
+        godotPath: config.godotPath,
+        launchEnabled: config.processLaunchEnabled,
+      });
+    }),
   );
 
   server.registerTool(

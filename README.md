@@ -62,14 +62,14 @@
 固定到当前发布 tag：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.5.0/install.sh \
-  | bash -s -- --ref v2.5.0
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.6.0/install.sh \
+  | bash -s -- --ref v2.6.0
 ```
 
 固定到完整 commit SHA：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.5.0/install.sh \
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.6.0/install.sh \
   | bash -s -- --ref <full-commit-sha>
 ```
 
@@ -85,12 +85,12 @@ curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.5.0/install
 
 ```bash
 # 只检查固定 tag 的安装状态
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.5.0/install.sh \
-  | bash -s -- --ref v2.5.0 --check
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.6.0/install.sh \
+  | bash -s -- --ref v2.6.0 --check
 
 # 强制重新安装固定 tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.5.0/install.sh \
-  | bash -s -- --ref v2.5.0 --force
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.6.0/install.sh \
+  | bash -s -- --ref v2.6.0 --force
 ```
 
 ### 手动复制
@@ -200,18 +200,28 @@ cp -R .claude/skills/godomaster "$HOME/.claude/skills/"
 
 配置完成后，Agent 在回答 Godot 问题时会自动查阅这些参考文档，与 Skill 共用同一套知识库。
 
-## MCP 集成（可选，本地只读 stdio）
+## MCP 集成（可选，默认只读；写入与启动需显式开启）
 
-仓库提供独立的 `mcp/` 子包，通过 stdio 向 MCP 客户端暴露 GodoMaster 知识库。该服务只读：不启动 Godot 编辑器或项目、不执行项目代码、不运行测试、不导入资源，也不写入任何项目文件。`detect` 在显式配置 Godot 路径时，最多以固定 `--version` 参数做受限版本探测，不加载项目。插件市场安装不会自动安装、配置或启用此 MCP；需要用户手动配置客户端。
+仓库提供独立的 `mcp/` 子包，通过 stdio 向 MCP 客户端暴露 GodoMaster 知识库。默认配置下服务保持只读：不写入项目文件、不运行测试、不导入资源，也不启动 Godot 编辑器或游戏。`detect` 在显式配置 Godot 路径时，最多以固定 `--version` 参数做受限版本探测，不加载项目。
+
+需要受控写入或启动时，必须同时满足显式开关与项目沙箱配置：
+
+- `GODOMASTER_ENABLE_WRITES=1`：启用 `godomaster_create_project` 与 `godomaster_write_code`。写入仅限项目根内允许的文本/代码扩展名，带路径保护、单文件/批次大小限制、哈希覆盖保护和批次回滚；支持 `dryRun`。
+- `GODOMASTER_ENABLE_PROCESS_LAUNCH=1`：启用 `godomaster_launch_project`，使用 `GODOMASTER_GODOT_PATH` 指向的绝对可执行文件，固定 argv 为 `--path <project> [--editor]`。不支持任意命令、任意参数、shell 或删除操作。
+- 两个开关都要求配置 `GODOMASTER_PROJECT_ROOT` 或 `CLAUDE_PROJECT_DIR`；未配置时服务启动即失败，避免无边界写入或启动。
+
+插件市场安装不会自动安装、配置或启用此 MCP；需要用户手动配置客户端。
 
 ### 选择接入模式
 
 | 模式 | 需要的配置 | 可用能力 |
 |------|------------|----------|
 | **知识库模式** | 只设置 `GODOMASTER_SKILL_ROOT` | 目录、任务路由、知识搜索、参考阅读、版本门禁、模板和验收规划 |
-| **项目只读模式** | 再设置 `GODOMASTER_PROJECT_ROOT` | 在知识库能力上增加项目上下文检测与静态预检，仍不启动 Godot |
+| **项目只读模式** | 再设置 `GODOMASTER_PROJECT_ROOT` | 在知识库能力上增加项目文件读取、上下文检测与静态预检，仍不写入或启动 Godot |
+| **项目写入模式** | 再设置 `GODOMASTER_ENABLE_WRITES=1` | 增加受控代码写入和最小 Godot 项目脚手架，全部操作限制在项目沙箱内 |
+| **项目启动模式** | 再设置 `GODOMASTER_ENABLE_PROCESS_LAUNCH=1` 与 `GODOMASTER_GODOT_PATH` | 增加 editor/game 启动；仅固定 argv，不提供任意命令执行 |
 
-只在需要检查具体 Godot 项目时配置项目根；不配置项目根时，知识检索与路由仍可正常使用。
+只在需要检查或修改具体 Godot 项目时配置项目根；不配置项目根时，知识检索与路由仍可正常使用。
 
 ### 构建与配置
 
@@ -229,9 +239,10 @@ npm run build
 - `args[0]` 指向绝对路径 `.../GodoMaster/mcp/dist/index.js`；
 - `env.GODOMASTER_SKILL_ROOT` 指向 canonical skill 目录 `.../GodoMaster/.claude/skills/godomaster`，其中包含 `SKILL.md`、`lifecycle.json` 与 `references/`。
 - 可选 `env.GODOMASTER_GODOT_PATH` 显式指定 Godot 可执行文件的绝对路径；示例使用占位路径，不需要时请删除该键。路径必须解析为项目外的常规文件；探测仅使用固定 `--version` 参数，不加载项目。
-- 可选 `env.GODOMASTER_PROJECT_ROOT` 固定默认项目根目录，并作为静态检查的沙箱边界；显式 `projectRoot` 默认不得越界。
-- 未配置项目根时，显式 `projectRoot` 默认被拒绝；只有确需未配置边界模式时才设置 `env.GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT=1`。
+- 可选 `env.GODOMASTER_PROJECT_ROOT` 固定默认项目根目录，并作为所有读取、写入和启动的沙箱边界；显式 `projectRoot` 默认不得越界。
+- 未配置项目根时，显式 `projectRoot` 默认被拒绝；只有确需未配置边界模式时才设置 `env.GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT=1`。写入和启动开关不能绕过项目根要求。
 - 如需允许越界，必须显式设置 `env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`，默认关闭。
+- 写入默认关闭。确认需要时设置 `env.GODOMASTER_ENABLE_WRITES=1`；启动默认关闭，确认需要时设置 `env.GODOMASTER_ENABLE_PROCESS_LAUNCH=1`。服务不会因为配置了 Godot 路径或项目根而自动启用它们。
 
 仓库不提供实际的 `.mcp.json`，也不会自动启用 MCP。完整配置、安全边界与排障说明见 [mcp/README.md](mcp/README.md)。
 
@@ -241,10 +252,12 @@ npm run build
 2. `godomaster_get_reference`：用 `overview` 或 `checklist` 按需读取，避免一次拉取全文。
 3. `godomaster_generate_code`：需要起手代码或文档时，获取带 canonical 来源与约束的模板。
 4. `godomaster_inspect_project_static`：项目只读模式下做静态预检；没有配置项目根时跳过这一步。
-5. `godomaster_plan_acceptance`：生成阶段化验收清单。解析、测试、运行、导出和视觉验证仍在 Godot 或 CI 中实际执行。
-6. `godomaster_evaluate_acceptance`：把真实证据交回 MCP，得到 passed、failed、not run、blocked 分类报告。
+5. `godomaster_read_project_file`：读取准备修改的项目文本，取得 `sourceContentHash`。
+6. `godomaster_write_code`：开启写入后，以 `expectedSha256` 覆盖已有文件，或先 `dryRun` 预览；`godomaster_create_project` 可在空目录中生成最小 Godot 4.3–4.6 项目。
+7. `godomaster_plan_acceptance`：生成阶段化验收清单。解析、测试、运行、导出和视觉验证仍在 Godot 或 CI 中实际执行。
+8. `godomaster_evaluate_acceptance`：把真实证据交回 MCP，得到 passed、failed、not run、blocked 分类报告。
 
-在对话中可以直接说：“用 GodoMaster MCP 为这个任务做路由和验收计划。”客户端会调用对应工具；MCP 不会自动运行 Godot、执行测试或修改项目。
+写入成功只代表文件按预期落盘，不代表 Godot 已解析或运行成功。`godomaster_launch_project` 只确认进程已启动，响应明确返回 `runtimeVerified: false`；Godot 可能执行项目内的 `@tool` 脚本、插件和游戏代码，并自行写入 `.godot/` 或用户数据。
 
 ### MCP 工具
 
@@ -257,17 +270,23 @@ npm run build
 | `godomaster_get_version_info` | 查询版本、Godot 版本门禁与验证证据 |
 | `godomaster_detect_godot` | 只读检测项目配置与版本上下文，不启动 Godot 项目 |
 | `godomaster_inspect_project_static` | 对 Godot 项目执行只读静态检查 |
+| `godomaster_read_project_file` | 读取项目内 UTF-8 文本，支持行分页、截断与 SHA-256 |
 | `godomaster_plan_acceptance` | 基于 canonical 清单生成验收计划，可附项目静态预检 |
 | `godomaster_evaluate_acceptance` | 评估用户提供的验收证据，不执行命令或 Godot |
 | `godomaster_generate_code` | 返回带来源与约束的代码或 Markdown 文档模板，不写文件 |
+| `godomaster_create_project` | 在项目沙箱内的空目录生成最小 Godot 项目脚手架（需写入开关） |
+| `godomaster_write_code` | 批量创建/覆盖允许的代码和文本文件，支持哈希保护、回滚与 dry-run（需写入开关） |
+| `godomaster_launch_project` | 以固定 argv 启动配置的 Godot editor/game（需启动开关） |
 | `godomaster_refresh_index` | 原子刷新内存中的 canonical 索引，不写文件 |
 
-MCP 提供 lifecycle、catalog、version、version-gates、reference、full-reference、section-reference、checklist resources，以及 intake、implement-with-evidence、review-change、acceptance-report prompts。`godomaster_catalog` 和 `godomaster_route_task` 支持 `lifecycleStage` 筛选；`godomaster_get_reference` 支持 `overview`、`checklist`、`section`、`full`；静态检查支持 `offset`、`limit`、状态/规则/文件/置信度筛选，并通过 `nextOffset` 与 `resultFingerprint` 支持继续读取和页间一致性检查。所有成功工具响应承诺包含 `schemaVersion: 1`、符合声明 output schema 的 `structuredContent`，以及等价 JSON 文本；失败响应返回 `isError: true` 和稳定错误码。代码与文档模板均带 canonical 来源；索引、模板与别名使用同一快照，canonical 内容变化后调用 `godomaster_refresh_index` 原子刷新。验收计划按阶段选择默认深度，证据状态支持 `not_applicable`；验收评估只整理用户证据，不执行测试。静态检查与 detect 都是只读预检，不能替代 Godot 解析、导入、运行、测试或导出验证。
+MCP 提供 lifecycle、catalog、version、version-gates、reference、full-reference、section-reference、checklist resources，以及 intake、implement-with-evidence、review-change、acceptance-report prompts。`godomaster_catalog` 和 `godomaster_route_task` 支持 `lifecycleStage` 筛选；`godomaster_get_reference` 支持 `overview`、`checklist`、`section`、`full`；静态检查支持 `offset`、`limit`、状态/规则/文件/置信度筛选，并通过 `nextOffset` 与 `resultFingerprint` 支持继续读取和页间一致性检查。所有成功工具响应承诺包含 `schemaVersion: 1`、符合声明 output schema 的 `structuredContent`，以及等价 JSON 文本；失败响应返回 `isError: true` 和稳定错误码。代码与文档模板均带 canonical 来源；索引、模板与别名使用同一快照，canonical 内容变化后调用 `godomaster_refresh_index` 原子刷新。验收计划按阶段选择默认深度，证据状态支持 `not_applicable`；验收评估只整理用户证据，不执行测试。静态检查与 detect 都是只读预检，不能替代 Godot 解析、导入、运行、测试或导出验证；写入与启动工具同样不构成验收证据。
+
+写入工具的边界：仅允许 `.gd`、`.tscn`、`.tres`、`.gdshader`、`.shader`、`.cfg`、`.godot`、`.json`、`.md`、`.txt` 和 `.gitignore`；拒绝绝对路径、`..`、符号链接、`.git`、`.godot`、`node_modules`、`.env*`、密钥类文件与 Windows 保留名；单文件 512 KiB、单批 20 个文件/2 MiB；覆盖必须提供匹配的 `expectedSha256`，任一批次失败会回滚已写文件。启动工具只接受 `GODOMASTER_GODOT_PATH` 的绝对可执行文件路径，不搜索 PATH，不接受项目内可执行文件，不拼接 shell 命令。
 
 ## 范围与限制
 
 - **不提供实时市场数据、销售预测、法律、税务或财务专业意见。** 相关 reference 提供工作流、检查表和升级路径，最终决策需由具备资质的人或团队复核。
-- **不自动执行营销、社区、客服、后台、支付或商店操作。** MCP 只读，不会发布内容或修改线上配置。
+- **不自动执行营销、社区、客服、后台、支付或商店操作。** MCP 默认只读，不会发布内容或修改线上配置；写入与启动能力仅在显式开关下对配置的项目沙箱生效。
 - **C# 内容目前不是等价支持轨道。** 代码模板和静态审计以 GDScript 为主；C# 项目仍需独立编译和测试。
 - **Console porting、平台认证和平台持有者工作流不在当前文档范围。** 已覆盖的导出目标是文档中列出的桌面、Web 和移动平台。
 - **文档中的 Godot 版本范围是指导范围，不是已验证保证。** 只有明确记录过测试的引擎版本才算验证；CI 只验证 GodoMaster 仓库本身。
@@ -315,7 +334,7 @@ GodoMaster/
 ├── .claude-plugin/
 │   ├── plugin.json               # 插件配置
 │   └── marketplace.json          # 市场上架配置
-├── mcp/                          # 独立只读 stdio MCP 子包
+├── mcp/                          # 独立 MCP 子包（默认只读，写入/启动显式 opt-in）
 │   ├── package.json              # 版本与 skill.json 一致
 │   ├── package-lock.json
 │   ├── README.md

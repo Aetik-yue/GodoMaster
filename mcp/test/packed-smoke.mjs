@@ -57,8 +57,12 @@ async function main() {
   }
 
   const unrelatedRoot = await mkdtemp(join(tmpdir(), "godomaster packed 无关 cwd "));
-  const projectRoot = join(unrelatedRoot, "项目 project");
+  const sandboxRoot = join(unrelatedRoot, "sandbox");
+  const projectRoot = join(sandboxRoot, "项目 project");
+  const writeRoot = join(sandboxRoot, "write project");
+  const scaffoldRoot = join(sandboxRoot, "scaffold project");
   await mkdir(projectRoot, { recursive: true });
+  await mkdir(writeRoot);
   await writeFile(join(projectRoot, "project.godot"), "config_version=5\n\n[application]\nconfig/name=\"Packed Smoke\"\n");
 
   const beforeHash = await hashTree(skillDir);
@@ -69,10 +73,14 @@ async function main() {
     "CLAUDE_PROJECT_DIR",
     "GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE",
     "GODOMASTER_GODOT_PATH",
+    "GODOMASTER_ENABLE_WRITES",
+    "GODOMASTER_ENABLE_PROCESS_LAUNCH",
     "CLAUDE_PLUGIN_ROOT",
   ]) delete env[key];
   env.GODOMASTER_SKILL_ROOT = skillDir;
-  env.GODOMASTER_PROJECT_ROOT = projectRoot;
+  env.GODOMASTER_PROJECT_ROOT = sandboxRoot;
+  env.GODOMASTER_GODOT_PATH = process.execPath;
+  env.GODOMASTER_ENABLE_WRITES = "1";
 
   const child = spawn(process.execPath, [serverEntry], {
     cwd: unrelatedRoot,
@@ -147,6 +155,13 @@ async function main() {
     return result.structuredContent;
   }
 
+  function toolErrorCode(result) {
+    assert.equal(result?.isError, true, `Expected tool error: ${JSON.stringify(result)}`);
+    const content = result.content?.[0];
+    assert.ok(content && typeof content.text === "string", "Missing structured tool error text.");
+    return JSON.parse(content.text).error?.code;
+  }
+
   try {
     const initialized = await request("initialize", {
       protocolVersion: "2025-03-26",
@@ -171,8 +186,12 @@ async function main() {
       "godomaster_evaluate_acceptance",
       "godomaster_generate_code",
       "godomaster_refresh_index",
+      "godomaster_read_project_file",
+      "godomaster_create_project",
+      "godomaster_write_code",
+      "godomaster_launch_project",
     ]) assert.ok(names.includes(expected), `Missing tool: ${expected}`);
-    assert.equal(names.length, 11);
+    assert.equal(names.length, 15);
 
     const catalog = structured(await request("tools/call", {
       name: "godomaster_catalog",
@@ -267,6 +286,70 @@ async function main() {
     assert.match(documentTemplate.code, /^<!-- Source: references\/22-game-concept-preproduction\.md:/);
     assert.equal(documentTemplate.written, false);
 
+    const readBefore = structured(await request("tools/call", {
+      name: "godomaster_read_project_file",
+      arguments: { projectRoot, path: "project.godot", limit: 2 },
+    }));
+    assert.equal(readBefore.lineStart, 1);
+    assert.match(readBefore.content, /config_version=5/);
+    assert.match(readBefore.sourceContentHash, /^[a-f0-9]{64}$/);
+
+    const written = structured(await request("tools/call", {
+      name: "godomaster_write_code",
+      arguments: {
+        projectRoot: writeRoot,
+        files: [{ path: "scripts/smoke.gd", content: "extends Node\n\n# packed smoke\n" }],
+      },
+    }));
+    assert.equal(written.applied, true);
+    assert.equal(written.dryRun, false);
+    assert.equal(written.files[0].action, "create");
+    const readWritten = structured(await request("tools/call", {
+      name: "godomaster_read_project_file",
+      arguments: { projectRoot: writeRoot, path: "scripts/smoke.gd" },
+    }));
+    assert.equal(readWritten.content, "extends Node\n\n# packed smoke\n");
+    assert.equal(readWritten.sourceContentHash, written.files[0].sha256);
+
+    const dryWritten = structured(await request("tools/call", {
+      name: "godomaster_write_code",
+      arguments: {
+        projectRoot: writeRoot,
+        files: [{ path: "scripts/dry.gd", content: "extends Node\n" }],
+        dryRun: true,
+      },
+    }));
+    assert.equal(dryWritten.applied, false);
+    await assert.rejects(() => lstat(join(writeRoot, "scripts/dry.gd")), /ENOENT/);
+
+    const scaffold = structured(await request("tools/call", {
+      name: "godomaster_create_project",
+      arguments: {
+        projectRoot: scaffoldRoot,
+        projectName: "Packed Scaffold",
+        renderer: "gl_compatibility",
+        engineVersion: "4.4",
+        dryRun: true,
+      },
+    }));
+    assert.equal(scaffold.applied, false);
+    assert.equal(scaffold.dryRun, true);
+    assert.equal(scaffold.files.length, 5);
+    await assert.rejects(() => lstat(scaffoldRoot), /ENOENT/);
+
+    const launchDry = structured(await request("tools/call", {
+      name: "godomaster_launch_project",
+      arguments: { projectRoot, mode: "game", dryRun: true },
+    }));
+    assert.equal(launchDry.launched, false);
+    assert.equal(launchDry.dryRun, true);
+    assert.deepEqual(launchDry.argv, ["--path", projectRoot]);
+    assert.equal(launchDry.runtimeVerified, false);
+    assert.equal(toolErrorCode(await request("tools/call", {
+      name: "godomaster_launch_project",
+      arguments: { projectRoot, mode: "editor" },
+    })), "PROCESS_LAUNCH_DISABLED");
+
     const refreshed = structured(await request("tools/call", {
       name: "godomaster_refresh_index",
       arguments: {},
@@ -302,9 +385,8 @@ async function main() {
       name: "godomaster_detect_godot",
       arguments: { projectRoot },
     }));
-    assert.equal(detection.engine.status, "not_configured");
-    assert.equal(detection.engine.source, "none");
-    assert.equal(detection.engine.godotInvoked, false);
+    assert.equal(detection.engine.source, "configured_executable");
+    assert.equal(detection.engine.godotInvoked, true);
     assert.equal(detection.projectCodeExecuted, false);
     assert.equal(detection.projectFilesWrittenByServer, false);
     assert.equal(stdoutPollution, null, `Non-JSON stdout line: ${stdoutPollution}`);

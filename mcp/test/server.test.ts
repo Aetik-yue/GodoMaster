@@ -20,7 +20,7 @@ function structured(result: Awaited<ReturnType<Client["callTool"]>>): Record<str
   return result.structuredContent as Record<string, any>;
 }
 
-test("MCP stdio server exposes read-only knowledge, audit, and planning capabilities", { timeout: 30_000 }, async () => {
+test("MCP stdio server exposes default-read-only knowledge, audit, planning, and opt-in tools", { timeout: 30_000 }, async () => {
   const projectRoot = await mkdtemp(join(tmpdir(), "godomaster-mcp-project-"));
   await writeFile(
     join(projectRoot, "project.godot"),
@@ -35,7 +35,7 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
     script: await hashFile(join(projectRoot, "player.gd")),
   };
 
-  const client = new Client({ name: "godomaster-mcp-test", version: "2.5.0" });
+  const client = new Client({ name: "godomaster-mcp-test", version: "2.6.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -64,14 +64,32 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
       "godomaster_evaluate_acceptance",
       "godomaster_generate_code",
       "godomaster_refresh_index",
+      "godomaster_read_project_file",
+      "godomaster_create_project",
+      "godomaster_write_code",
+      "godomaster_launch_project",
     ]) {
       assert.ok(names.includes(expected), `missing tool ${expected}`);
     }
+    const mutating = new Set(["godomaster_create_project", "godomaster_write_code"]);
+    const launching = new Set(["godomaster_launch_project"]);
     for (const tool of tools.tools) {
-      assert.equal(tool.annotations?.readOnlyHint, true);
-      assert.equal(tool.annotations?.destructiveHint, false);
-      assert.equal(tool.annotations?.openWorldHint, false);
-      assert.equal(tool.annotations?.idempotentHint, true);
+      if (launching.has(tool.name)) {
+        assert.equal(tool.annotations?.readOnlyHint, false);
+        assert.equal(tool.annotations?.destructiveHint, true);
+        assert.equal(tool.annotations?.openWorldHint, true);
+        assert.equal(tool.annotations?.idempotentHint, false);
+      } else if (mutating.has(tool.name)) {
+        assert.equal(tool.annotations?.readOnlyHint, false);
+        assert.equal(tool.annotations?.destructiveHint, true);
+        assert.equal(tool.annotations?.openWorldHint, false);
+        assert.equal(tool.annotations?.idempotentHint, false);
+      } else {
+        assert.equal(tool.annotations?.readOnlyHint, true);
+        assert.equal(tool.annotations?.destructiveHint, false);
+        assert.equal(tool.annotations?.openWorldHint, false);
+        assert.equal(tool.annotations?.idempotentHint, true);
+      }
     }
 
     const search = await client.callTool({
@@ -91,7 +109,7 @@ test("MCP stdio server exposes read-only knowledge, audit, and planning capabili
       name: "godomaster_get_version_info",
       arguments: { engineVersion: "4.4.1-stable", capability: "export_storage" },
     });
-    assert.equal(structured(version).release.version, "2.5.0");
+    assert.equal(structured(version).release.version, "2.6.0");
 
     const manualDetection = await client.callTool({
       name: "godomaster_detect_godot",
