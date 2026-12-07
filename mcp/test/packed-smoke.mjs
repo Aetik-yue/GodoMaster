@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
-import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
@@ -343,7 +343,7 @@ async function main() {
     }));
     assert.equal(launchDry.launched, false);
     assert.equal(launchDry.dryRun, true);
-    assert.deepEqual(launchDry.argv, ["--path", projectRoot]);
+    assert.deepEqual(launchDry.argv, ["--path", await realpath(projectRoot)]);
     assert.equal(launchDry.runtimeVerified, false);
     assert.equal(toolErrorCode(await request("tools/call", {
       name: "godomaster_launch_project",
