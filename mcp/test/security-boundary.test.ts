@@ -11,7 +11,7 @@ const skillRoot = join(repoRoot, ".claude", "skills", "godomaster");
 const serverEntry = join(repoRoot, "mcp", "dist", "index.js");
 
 async function connect(env: Record<string, string>) {
-  const client = new Client({ name: "godomaster-security-boundary", version: "2.7.0" });
+  const client = new Client({ name: "godomaster-security-boundary", version: "2.8.0" });
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -103,6 +103,8 @@ test("stdio gates writes and process launch behind explicit opt-in", { timeout: 
     assert.equal(errorCode(validation), "ENGINE_EXECUTION_DISABLED");
     const tests = await client.callTool({ name: "godomaster_run_tests", arguments: { runner: "custom", scriptPath: "tests/test.gd" } });
     assert.equal(errorCode(tests), "ENGINE_EXECUTION_DISABLED");
+    const editor = await client.callTool({ name: "godomaster_editor_status", arguments: {} });
+    assert.equal(errorCode(editor), "EDITOR_BRIDGE_DISABLED");
     const escape = await client.callTool({
       name: "godomaster_read_project_file",
       arguments: { path: "../outside.txt" },

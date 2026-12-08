@@ -15,6 +15,9 @@ export type GodoMasterErrorCode =
   | "PROCESS_START_FAILED"
   | "ENGINE_EXECUTION_DISABLED"
   | "TEST_RUNNER_NOT_FOUND"
+  | "EDITOR_BRIDGE_DISABLED"
+  | "EDITOR_BRIDGE_UNAVAILABLE"
+  | "EDITOR_BRIDGE_ERROR"
   | "INTERNAL_ERROR";
 
 export interface GodoMasterErrorOptions {

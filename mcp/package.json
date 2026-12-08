@@ -1,9 +1,9 @@
 {
   "name": "godomaster-mcp",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "private": true,
   "type": "module",
-  "description": "Indie-game lifecycle and Godot knowledge MCP server with read-only analysis by default, opt-in sandboxed file operations, headless validation/test execution, project launch, and process lifecycle management for GodoMaster.",
+  "description": "Indie-game lifecycle and Godot knowledge MCP server with read-only analysis by default, opt-in sandboxed file operations, headless validation/test execution, project launch, process lifecycle management, and loopback Godot editor bridge automation for GodoMaster.",
   "license": "MIT",
   "engines": {
     "node": ">=22"
@@ -14,6 +14,7 @@
   "files": [
     "dist",
     "data",
+    "editor-addon",
     "README.md",
     "LICENSE"
   ],

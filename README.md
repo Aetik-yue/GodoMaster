@@ -62,14 +62,14 @@
 固定到当前发布 tag：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.7.0/install.sh \
-  | bash -s -- --ref v2.7.0
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.8.0/install.sh \
+  | bash -s -- --ref v2.8.0
 ```
 
 固定到完整 commit SHA：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.7.0/install.sh \
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.8.0/install.sh \
   | bash -s -- --ref <full-commit-sha>
 ```
 
@@ -85,12 +85,12 @@ curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.7.0/install
 
 ```bash
 # 只检查固定 tag 的安装状态
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.7.0/install.sh \
-  | bash -s -- --ref v2.7.0 --check
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.8.0/install.sh \
+  | bash -s -- --ref v2.8.0 --check
 
 # 强制重新安装固定 tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.7.0/install.sh \
-  | bash -s -- --ref v2.7.0 --force
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.8.0/install.sh \
+  | bash -s -- --ref v2.8.0 --force
 ```
 
 ### 手动复制
@@ -200,16 +200,17 @@ cp -R .claude/skills/godomaster "$HOME/.claude/skills/"
 
 配置完成后，Agent 在回答 Godot 问题时会自动查阅这些参考文档，与 Skill 共用同一套知识库。
 
-## MCP 集成（可选，默认只读；写入、引擎执行与启动需显式开启）
+## MCP 集成（可选，默认只读；写入、引擎执行、编辑器桥与启动需显式开启）
 
 仓库提供独立的 `mcp/` 子包，通过 stdio 向 MCP 客户端暴露 GodoMaster 知识库。默认配置下服务保持只读：不写入项目文件、不运行测试、不导入资源，也不启动 Godot 编辑器或游戏。`detect` 在显式配置 Godot 路径时，最多以固定 `--version` 参数做受限版本探测，不加载项目。
 
-需要受控写入、引擎执行或启动时，必须同时满足显式开关与项目沙箱配置：
+需要受控写入、引擎执行、编辑器桥或启动时，必须同时满足显式开关与项目沙箱配置：
 
 - `GODOMASTER_ENABLE_WRITES=1`：启用 `godomaster_create_project`、`godomaster_write_code` 和 `godomaster_edit_project_files`。写入仅限项目根内允许的文本/代码扩展名，带路径保护、单文件/批次大小限制、哈希覆盖保护和批次回滚；支持 `dryRun`。
 - `GODOMASTER_ENABLE_ENGINE_EXECUTION=1`：启用 `godomaster_validate_project` 与 `godomaster_run_tests`。只使用 `GODOMASTER_GODOT_PATH` 的绝对可执行文件；验证是固定参数的 headless import 或单脚本解析，测试是 GdUnit4 或项目自定义入口的固定调用。会执行项目代码并可能写入 `.godot/`。
+- `GODOMASTER_ENABLE_EDITOR_BRIDGE=1`：启用 Godot 编辑器桥。先用 `godomaster_install_editor_bridge` 安装 `addons/godomaster_editor`，重启编辑器后可读取/修改当前场景树、节点和 Inspector 属性，以及打开/保存/选择/播放场景。默认只监听 loopback，可设置端口与 token。
 - `GODOMASTER_ENABLE_PROCESS_LAUNCH=1`：启用 `godomaster_launch_project`，使用 `GODOMASTER_GODOT_PATH` 指向的绝对可执行文件，固定 argv 为 `--path <project> [--editor]`。启动后的任务可通过 `godomaster_get_process_status`、`godomaster_read_process_log` 和 `godomaster_stop_process` 管理。
-- 三个开关都要求配置 `GODOMASTER_PROJECT_ROOT` 或 `CLAUDE_PROJECT_DIR`；未配置时服务启动即失败，避免无边界写入、执行或启动。
+- 四个开关都要求配置 `GODOMASTER_PROJECT_ROOT` 或 `CLAUDE_PROJECT_DIR`；未配置时服务启动即失败，避免无边界写入、执行、编辑器操作或启动。
 
 插件市场安装不会自动安装、配置或启用此 MCP；需要用户手动配置客户端。
 
@@ -221,6 +222,7 @@ cp -R .claude/skills/godomaster "$HOME/.claude/skills/"
 | **项目只读模式** | 再设置 `GODOMASTER_PROJECT_ROOT` | 在知识库能力上增加项目文件读取、上下文检测、静态预检、资源依赖图和进程状态查询，仍不写入或启动 Godot |
 | **项目写入模式** | 再设置 `GODOMASTER_ENABLE_WRITES=1` | 增加受控代码写入、补丁/重命名/删除和最小 Godot 项目脚手架，全部操作限制在项目沙箱内 |
 | **引擎执行模式** | 再设置 `GODOMASTER_ENABLE_ENGINE_EXECUTION=1` 与 `GODOMASTER_GODOT_PATH` | 增加 headless 项目验证和 GdUnit4/自定义测试运行 |
+| **编辑器桥模式** | 再设置 `GODOMASTER_ENABLE_EDITOR_BRIDGE=1` | 增加当前编辑场景树、节点、Inspector 属性与基础编辑器 UI 操作 |
 | **项目启动模式** | 再设置 `GODOMASTER_ENABLE_PROCESS_LAUNCH=1` 与 `GODOMASTER_GODOT_PATH` | 增加 editor/game 启动、PID/日志查询和停止；仅固定 argv，不提供任意命令执行 |
 
 只在需要检查或修改具体 Godot 项目时配置项目根；不配置项目根时，知识检索与路由仍可正常使用。
@@ -241,10 +243,11 @@ npm run build
 - `args[0]` 指向绝对路径 `.../GodoMaster/mcp/dist/index.js`；
 - `env.GODOMASTER_SKILL_ROOT` 指向 canonical skill 目录 `.../GodoMaster/.claude/skills/godomaster`，其中包含 `SKILL.md`、`lifecycle.json` 与 `references/`。
 - 可选 `env.GODOMASTER_GODOT_PATH` 显式指定 Godot 可执行文件的绝对路径；示例使用占位路径，不需要时请删除该键。路径必须解析为项目外的常规文件；探测仅使用固定 `--version` 参数，不加载项目；引擎执行和启动也使用该路径。
-- 可选 `env.GODOMASTER_PROJECT_ROOT` 固定默认项目根目录，并作为所有读取、写入、引擎执行和启动的沙箱边界；显式 `projectRoot` 默认不得越界。
-- 未配置项目根时，显式 `projectRoot` 默认被拒绝；只有确需未配置边界模式时才设置 `env.GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT=1`。写入、引擎执行和启动开关不能绕过项目根要求。
+- 可选 `env.GODOMASTER_PROJECT_ROOT` 固定默认项目根目录，并作为所有读取、写入、引擎执行、编辑器桥和启动的沙箱边界；显式 `projectRoot` 默认不得越界。
+- 未配置项目根时，显式 `projectRoot` 默认被拒绝；只有确需未配置边界模式时才设置 `env.GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT=1`。写入、引擎执行、编辑器桥和启动开关不能绕过项目根要求。
 - 如需允许越界，必须显式设置 `env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`，默认关闭。
-- 写入默认关闭。确认需要时设置 `env.GODOMASTER_ENABLE_WRITES=1`；引擎执行默认关闭，确认需要时设置 `env.GODOMASTER_ENABLE_ENGINE_EXECUTION=1`；启动默认关闭，确认需要时设置 `env.GODOMASTER_ENABLE_PROCESS_LAUNCH=1`。服务不会因为配置了 Godot 路径或项目根而自动启用它们。
+- 写入默认关闭。确认需要时设置 `env.GODOMASTER_ENABLE_WRITES=1`；引擎执行默认关闭，确认需要时设置 `env.GODOMASTER_ENABLE_ENGINE_EXECUTION=1`；编辑器桥默认关闭，确认需要时设置 `env.GODOMASTER_ENABLE_EDITOR_BRIDGE=1`；启动默认关闭，确认需要时设置 `env.GODOMASTER_ENABLE_PROCESS_LAUNCH=1`。服务不会因为配置了 Godot 路径或项目根而自动启用它们。
+- 编辑器桥默认监听 `env.GODOMASTER_EDITOR_BRIDGE_HOST=127.0.0.1` 和 `env.GODOMASTER_EDITOR_BRIDGE_PORT=9876`；host 只允许 loopback。可选 `env.GODOMASTER_EDITOR_BRIDGE_TOKEN` 必须与 Godot 编辑器进程环境中的值一致。
 
 仓库不提供实际的 `.mcp.json`，也不会自动启用 MCP。完整配置、安全边界与排障说明见 [mcp/README.md](mcp/README.md)。
 
@@ -256,12 +259,13 @@ npm run build
 4. `godomaster_inspect_project_static` 与 `godomaster_inspect_resource_graph`：做静态预检和场景/资源依赖检查；没有配置项目根时跳过。
 5. `godomaster_read_project_file`：读取准备修改的项目文本，取得 `sourceContentHash`。
 6. `godomaster_write_code` 或 `godomaster_edit_project_files`：开启写入后，以 `expectedSha256` 覆盖/补丁/重命名/删除文件，或先 `dryRun` 预览；`godomaster_create_project` 可在空目录中生成最小 Godot 4.3–4.6 项目。
-7. `godomaster_validate_project`：开启引擎执行后，用固定参数做 headless import 或单脚本解析检查，读取退出码与输出。
-8. `godomaster_run_tests`：用 GdUnit4 或自定义入口运行测试；退出码和原始 stdout/stderr 是唯一证据，MCP 不解释为必然通过。
-9. `godomaster_plan_acceptance`：生成阶段化验收清单。解析、测试、运行、导出和视觉验证仍在 Godot 或 CI 中实际执行。
-10. `godomaster_evaluate_acceptance`：把真实证据交回 MCP，得到 passed、failed、not run、blocked 分类报告。
+7. `godomaster_install_editor_bridge`：安装并启用编辑器桥 addon；重启 Godot 编辑器后设置 `GODOMASTER_ENABLE_EDITOR_BRIDGE=1`，再用 `godomaster_editor_status`、`godomaster_editor_scene_tree`、`godomaster_editor_inspect_node`、`godomaster_editor_edit_node` 和 `godomaster_editor_ui` 操作当前编辑器场景。
+8. `godomaster_validate_project`：开启引擎执行后，用固定参数做 headless import 或单脚本解析检查，读取退出码与输出。
+9. `godomaster_run_tests`：用 GdUnit4 或自定义入口运行测试；退出码和原始 stdout/stderr 是唯一证据，MCP 不解释为必然通过。
+10. `godomaster_plan_acceptance`：生成阶段化验收清单。解析、测试、运行、导出和视觉验证仍在 Godot 或 CI 中实际执行。
+11. `godomaster_evaluate_acceptance`：把真实证据交回 MCP，得到 passed、failed、not run、blocked 分类报告。
 
-写入成功只代表文件按预期落盘，不代表 Godot 已解析或运行成功。`godomaster_validate_project` 的 exit 0 表示固定 headless 检查没有失败，仍不等于运行时、场景、测试或导出验证。`godomaster_launch_project` 只确认进程已启动并返回 job ID；Godot 可能执行项目内的 `@tool` 脚本、插件和游戏代码，并自行写入 `.godot/` 或用户数据。`godomaster_get_process_status`、`godomaster_read_process_log` 和 `godomaster_stop_process` 只管理当前 MCP 进程创建的 job。
+写入成功只代表文件按预期落盘，不代表 Godot 已解析或运行成功。`godomaster_validate_project` 的 exit 0 表示固定 headless 检查没有失败，仍不等于运行时、场景、测试或导出验证。`godomaster_launch_project` 只确认进程已启动并返回 job ID；Godot 可能执行项目内的 `@tool` 脚本、插件和游戏代码，并自行写入 `.godot/` 或用户数据。`godomaster_get_process_status`、`godomaster_read_process_log` 和 `godomaster_stop_process` 只管理当前 MCP 进程创建的 job。编辑器桥工具操作的是当前打开的编辑器场景，不会自动保存；需要持久化时显式调用 `godomaster_editor_ui` 的 `save_scene`。
 
 ### MCP 工具
 
@@ -282,6 +286,12 @@ npm run build
 | `godomaster_create_project` | 在项目沙箱内的空目录生成最小 Godot 项目脚手架（需写入开关） |
 | `godomaster_write_code` | 批量创建/覆盖允许的代码和文本文件，支持哈希保护、回滚与 dry-run（需写入开关） |
 | `godomaster_edit_project_files` | 事务式 write/patch/rename/delete 文件操作，需哈希保护（需写入开关） |
+| `godomaster_install_editor_bridge` | 将 bundled Godot 编辑器桥 addon 写入项目并启用（需写入开关） |
+| `godomaster_editor_status` | 查询编辑器桥连接、版本、当前场景、选择与播放状态 |
+| `godomaster_editor_scene_tree` | 读取当前编辑器的场景树层级、节点类型和路径 |
+| `godomaster_editor_inspect_node` | 读取节点的 Inspector 可见属性与序列化值 |
+| `godomaster_editor_edit_node` | 通过编辑器 undo/redo 创建、删除、重命名、重设父级、复制节点或设置属性 |
+| `godomaster_editor_ui` | 打开场景、选中节点、保存场景或请求播放/停止 |
 | `godomaster_validate_project` | 固定参数 headless import 或单脚本解析检查（需引擎执行开关） |
 | `godomaster_run_tests` | 固定参数运行 GdUnit4 或自定义测试入口（需引擎执行开关） |
 | `godomaster_launch_project` | 以固定 argv 启动配置的 Godot editor/game，并返回 job ID（需启动开关） |
@@ -297,7 +307,7 @@ MCP 提供 lifecycle、catalog、version、version-gates、reference、full-refe
 ## 范围与限制
 
 - **不提供实时市场数据、销售预测、法律、税务或财务专业意见。** 相关 reference 提供工作流、检查表和升级路径，最终决策需由具备资质的人或团队复核。
-- **不自动执行营销、社区、客服、后台、支付或商店操作。** MCP 默认只读，不会发布内容或修改线上配置；写入、引擎执行与启动能力仅在显式开关下对配置的项目沙箱生效。
+- **不自动执行营销、社区、客服、后台、支付或商店操作。** MCP 默认只读，不会发布内容或修改线上配置；写入、引擎执行、编辑器桥与启动能力仅在显式开关下对配置的项目沙箱生效。
 - **C# 内容目前不是等价支持轨道。** 代码模板和静态审计以 GDScript 为主；C# 项目仍需独立编译和测试。
 - **Console porting、平台认证和平台持有者工作流不在当前文档范围。** 已覆盖的导出目标是文档中列出的桌面、Web 和移动平台。
 - **文档中的 Godot 版本范围是指导范围，不是已验证保证。** 只有明确记录过测试的引擎版本才算验证；CI 只验证 GodoMaster 仓库本身。
@@ -345,12 +355,13 @@ GodoMaster/
 ├── .claude-plugin/
 │   ├── plugin.json               # 插件配置
 │   └── marketplace.json          # 市场上架配置
-├── mcp/                          # 独立 MCP 子包（默认只读，写入/引擎/启动显式 opt-in）
+├── mcp/                          # 独立 MCP 子包（默认只读，写入/引擎/编辑器/启动显式 opt-in）
 │   ├── package.json              # 版本与 skill.json 一致
 │   ├── package-lock.json
 │   ├── README.md
 │   ├── LICENSE
 │   ├── data/                     # 搜索别名与精选模板元数据
+│   ├── editor-addon/             # Godot 编辑器桥 addon
 │   ├── src/                      # MCP server、索引、工具与安全层
 │   └── test/                     # 单元、集成与 stdio 冒烟测试
 └── .claude/skills/godomaster/     # 唯一技能源

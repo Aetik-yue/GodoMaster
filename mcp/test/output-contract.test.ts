@@ -17,6 +17,8 @@ import {
   resourceGraphOutputSchema,
   processStatusOutputSchema,
   editFilesOutputSchema,
+  editorStatusOutputSchema,
+  installEditorBridgeOutputSchema,
   referenceOutputSchema,
   routeTaskOutputSchema,
   searchOutputSchema,
@@ -44,7 +46,7 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
     Array.from({ length: 105 }, (_, index) => `preload("res://missing_${index}.tscn")`).join("\n"),
   );
 
-  const client = new Client({ name: "godomaster-output-contract", version: "2.7.0" });
+  const client = new Client({ name: "godomaster-output-contract", version: "2.8.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -54,6 +56,8 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
       GODOMASTER_PROJECT_ROOT: projectRoot,
       GODOMASTER_ENABLE_WRITES: "1",
       GODOMASTER_ENABLE_PROCESS_LAUNCH: "1",
+      GODOMASTER_ENABLE_EDITOR_BRIDGE: "1",
+      GODOMASTER_EDITOR_BRIDGE_PORT: "65533",
       GODOMASTER_GODOT_PATH: godotPath,
     },
     stderr: "pipe",
@@ -118,6 +122,12 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
       },
       { name: "godomaster_inspect_resource_graph", args: {}, schema: resourceGraphOutputSchema },
       { name: "godomaster_get_process_status", args: {}, schema: processStatusOutputSchema },
+      { name: "godomaster_editor_status", args: {}, schema: editorStatusOutputSchema },
+      {
+        name: "godomaster_install_editor_bridge",
+        args: { dryRun: true },
+        schema: installEditorBridgeOutputSchema,
+      },
       { name: "godomaster_refresh_index", args: {}, schema: indexRefreshOutputSchema },
     ] as const;
 

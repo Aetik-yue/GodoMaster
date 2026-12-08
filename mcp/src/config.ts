@@ -11,6 +11,10 @@ export interface ServerConfig {
   writesEnabled: boolean;
   processLaunchEnabled: boolean;
   engineExecutionEnabled: boolean;
+  editorBridgeEnabled: boolean;
+  editorBridgeHost: string;
+  editorBridgePort: number;
+  editorBridgeToken: string | null;
   godotPath: string | null;
 }
 
@@ -65,9 +69,20 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ServerConfi
   const writesEnabled = env.GODOMASTER_ENABLE_WRITES === "1";
   const processLaunchEnabled = env.GODOMASTER_ENABLE_PROCESS_LAUNCH === "1";
   const engineExecutionEnabled = env.GODOMASTER_ENABLE_ENGINE_EXECUTION === "1";
-  if ((writesEnabled || processLaunchEnabled || engineExecutionEnabled) && !projectRoot) {
+  const editorBridgeEnabled = env.GODOMASTER_ENABLE_EDITOR_BRIDGE === "1";
+  const editorBridgeHost = env.GODOMASTER_EDITOR_BRIDGE_HOST?.trim() || "127.0.0.1";
+  if (!["127.0.0.1", "localhost"].includes(editorBridgeHost)) {
+    throw new GodoMasterError("GODOMASTER_EDITOR_BRIDGE_HOST must be a loopback host.", { code: "INVALID_INPUT" });
+  }
+  const rawEditorBridgePort = env.GODOMASTER_EDITOR_BRIDGE_PORT?.trim();
+  const editorBridgePort = rawEditorBridgePort ? Number(rawEditorBridgePort) : 9876;
+  if (!Number.isInteger(editorBridgePort) || editorBridgePort < 1 || editorBridgePort > 65_535) {
+    throw new GodoMasterError("GODOMASTER_EDITOR_BRIDGE_PORT must be an integer from 1 to 65535.", { code: "INVALID_INPUT" });
+  }
+  const editorBridgeToken = env.GODOMASTER_EDITOR_BRIDGE_TOKEN?.trim() || null;
+  if ((writesEnabled || processLaunchEnabled || engineExecutionEnabled || editorBridgeEnabled) && !projectRoot) {
     throw new GodoMasterError(
-      "GODOMASTER_PROJECT_ROOT or CLAUDE_PROJECT_DIR is required when writes, engine execution, or process launch are enabled.",
+      "GODOMASTER_PROJECT_ROOT or CLAUDE_PROJECT_DIR is required when writes, engine execution, editor bridge, or process launch are enabled.",
       { code: "PROJECT_ROOT_REQUIRED" },
     );
   }
@@ -80,6 +95,10 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ServerConfi
     writesEnabled,
     processLaunchEnabled,
     engineExecutionEnabled,
+    editorBridgeEnabled,
+    editorBridgeHost,
+    editorBridgePort,
+    editorBridgeToken,
     godotPath,
   };
 }
