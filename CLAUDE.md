@@ -47,7 +47,7 @@ GodoMaster is a Claude Code skill for the indie-game lifecycle and Godot 4.3–4
     ├── 31-live-ops-analytics-monetization.md
     └── 32-legal-rights-compliance.md
 
-mcp/                            # Independent stdio MCP subpackage (read-only by default; write/engine/launch opt-in)
+mcp/                            # Independent stdio MCP subpackage (read-only by default; write/engine/editor/launch opt-in)
 ├── package.json                # Version must match skill.json
 ├── package-lock.json
 ├── src/
@@ -77,12 +77,12 @@ Edit reference files directly under `.claude/skills/godomaster/references/`. Whe
 - Plugin marketplace, Shell installer, and manual copy instructions must all resolve to `.claude/skills/godomaster/`.
 - Keep exactly one copy of each reference in the canonical directory.
 - Do not add a root npm distribution chain: root package-manager publishing metadata, root command-line wrappers, and root asset-copy scripts remain forbidden.
-- An independent `mcp/` subpackage is allowed for the stdio server. It must consume the canonical skill directory, must not duplicate the skill content, and must not reintroduce root-level npm publishing or CLI wrappers. Its default behavior stays read-only; filesystem writes, engine execution, and process launch must remain behind explicit environment switches, project-root sandboxing, fixed argv, and no arbitrary command/shell surface.
+- An independent `mcp/` subpackage is allowed for the stdio server. It must consume the canonical skill directory, must not duplicate the skill content, and must not reintroduce root-level npm publishing or CLI wrappers. Its default behavior stays read-only; filesystem writes, engine execution, editor bridge operations, and process launch must remain behind explicit environment switches, project-root sandboxing, fixed commands/operations, and no arbitrary command/shell or arbitrary GDScript execution surface.
 
 Before publishing, verify routing, versions, and channels:
 
 ```bash
-# Version matrix, lockfile, README tags, and CHANGELOG: all must report 2.7.0
+# Version matrix, lockfile, README tags, and CHANGELOG: all must report 2.8.0
 jq -r '.version' skill.json
 jq -r '.version' .claude-plugin/plugin.json
 jq -r '.metadata.version, .plugins[0].version' .claude-plugin/marketplace.json

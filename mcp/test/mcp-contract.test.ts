@@ -21,7 +21,7 @@ function toolError(result: Awaited<ReturnType<Client["callTool"]>>): string {
 }
 
 test("MCP consumer contract exposes stable tools, prompts, resources, and errors", { timeout: 30_000 }, async () => {
-  const client = new Client({ name: "godomaster-contract", version: "2.7.0" });
+  const client = new Client({ name: "godomaster-contract", version: "2.8.0" });
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -36,6 +36,11 @@ test("MCP consumer contract exposes stable tools, prompts, resources, and errors
       "godomaster_create_project",
       "godomaster_detect_godot",
       "godomaster_edit_project_files",
+      "godomaster_editor_edit_node",
+      "godomaster_editor_inspect_node",
+      "godomaster_editor_scene_tree",
+      "godomaster_editor_status",
+      "godomaster_editor_ui",
       "godomaster_evaluate_acceptance",
       "godomaster_generate_code",
       "godomaster_get_process_status",
@@ -43,6 +48,7 @@ test("MCP consumer contract exposes stable tools, prompts, resources, and errors
       "godomaster_get_version_info",
       "godomaster_inspect_project_static",
       "godomaster_inspect_resource_graph",
+      "godomaster_install_editor_bridge",
       "godomaster_launch_project",
       "godomaster_plan_acceptance",
       "godomaster_read_process_log",
@@ -55,7 +61,14 @@ test("MCP consumer contract exposes stable tools, prompts, resources, and errors
       "godomaster_validate_project",
       "godomaster_write_code",
     ]);
-    const mutating = new Set(["godomaster_create_project", "godomaster_write_code", "godomaster_edit_project_files"]);
+    const mutating = new Set([
+      "godomaster_create_project",
+      "godomaster_write_code",
+      "godomaster_edit_project_files",
+      "godomaster_editor_edit_node",
+      "godomaster_editor_ui",
+      "godomaster_install_editor_bridge",
+    ]);
     const launching = new Set(["godomaster_launch_project"]);
     const engine = new Set(["godomaster_validate_project", "godomaster_run_tests"]);
     const processControl = new Set(["godomaster_stop_process"]);

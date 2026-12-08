@@ -22,6 +22,15 @@ import { runTests } from "./tools/run-tests.js";
 import { inspectResourceGraph } from "./tools/resource-graph.js";
 import { editFiles } from "./lib/safe-edit.js";
 import { GodotProcessManager } from "./godot/process-manager.js";
+import { EditorBridgeClient } from "./editor/editor-bridge.js";
+import {
+  editorEditNode,
+  editorInspectNode,
+  editorSceneTree,
+  editorStatus,
+  editorUi,
+} from "./editor/editor-tools.js";
+import { installEditorBridge } from "./tools/install-editor-bridge.js";
 import { detectGodot } from "./godot/detect-context.js";
 import { registerResources } from "./resources/register-resources.js";
 import {
@@ -49,6 +58,12 @@ import {
   processLogOutputSchema,
   stopProcessOutputSchema,
   editFilesOutputSchema,
+  editorStatusOutputSchema,
+  editorSceneTreeOutputSchema,
+  editorInspectNodeOutputSchema,
+  editorEditNodeOutputSchema,
+  editorUiOutputSchema,
+  installEditorBridgeOutputSchema,
 } from "./schemas.js";
 
 const readOnlyAnnotations = {
@@ -142,6 +157,11 @@ function normalizeSdkToolErrors(server: McpServer): void {
 export async function createServer(config: ServerConfig): Promise<McpServer> {
   const indexStore = await IndexStore.create({ skillRoot: config.skillRoot });
   const processManager = new GodotProcessManager();
+  const editorBridge = new EditorBridgeClient({
+    host: config.editorBridgeHost,
+    port: config.editorBridgePort,
+    token: config.editorBridgeToken,
+  });
   const server = new McpServer({
     name: "godomaster",
     version: indexStore.get().release.version,
@@ -609,6 +629,137 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
       }
       const projectRoot = resolveProjectRoot(input.projectRoot, config);
       return editFiles(projectRoot, input.operations, input.dryRun === true);
+    }),
+  );
+
+  server.registerTool(
+    "godomaster_editor_status",
+    {
+      title: "Get Godot Editor Bridge Status",
+      description: "Report whether the loopback GodoMaster editor bridge is connected, including editor version, project, open scene, selection, and playback state.",
+      inputSchema: z.object({}),
+      outputSchema: editorStatusOutputSchema,
+      annotations: readOnlyAnnotations,
+    },
+    () => guarded(() => editorStatus(editorBridge, config.editorBridgeEnabled)),
+  );
+
+  server.registerTool(
+    "godomaster_editor_scene_tree",
+    {
+      title: "Read Godot Editor Scene Tree",
+      description: "Read the currently edited Godot scene tree from the live editor, including node paths, types, depths, and child counts.",
+      inputSchema: z.object({
+        maxDepth: z.number().int().min(1).max(64).optional(),
+        maxNodes: z.number().int().min(1).max(5_000).optional(),
+      }),
+      outputSchema: editorSceneTreeOutputSchema,
+      annotations: readOnlyAnnotations,
+    },
+    (input) => guarded(() => editorSceneTree(editorBridge, config.editorBridgeEnabled, input)),
+  );
+
+  server.registerTool(
+    "godomaster_editor_inspect_node",
+    {
+      title: "Inspect Godot Editor Node and Inspector",
+      description: "Inspect a node in the live edited scene and return editor-visible properties with serialized values for Inspector-style review.",
+      inputSchema: z.object({
+        nodePath: z.string().min(1).max(1_000),
+        includeProperties: z.boolean().optional(),
+      }),
+      outputSchema: editorInspectNodeOutputSchema,
+      annotations: readOnlyAnnotations,
+    },
+    (input) => guarded(() => editorInspectNode(editorBridge, config.editorBridgeEnabled, input)),
+  );
+
+  server.registerTool(
+    "godomaster_editor_edit_node",
+    {
+      title: "Edit Godot Editor Node",
+      description: "Create, delete, rename, reparent, duplicate, or set an Inspector property on a node in the live edited scene. Uses Godot's undo/redo history.",
+      inputSchema: z.discriminatedUnion("operation", [
+        z.object({
+          operation: z.literal("create"),
+          parentPath: z.string().min(1).max(1_000).optional(),
+          type: z.string().min(1).max(200),
+          name: z.string().min(1).max(200).optional(),
+          properties: z.record(z.string(), z.unknown()).optional(),
+        }),
+        z.object({
+          operation: z.literal("set_property"),
+          nodePath: z.string().min(1).max(1_000),
+          property: z.string().min(1).max(200),
+          value: z.unknown(),
+        }),
+        z.object({
+          operation: z.literal("delete"),
+          nodePath: z.string().min(1).max(1_000),
+        }),
+        z.object({
+          operation: z.literal("rename"),
+          nodePath: z.string().min(1).max(1_000),
+          name: z.string().min(1).max(200),
+        }),
+        z.object({
+          operation: z.literal("reparent"),
+          nodePath: z.string().min(1).max(1_000),
+          newParentPath: z.string().min(1).max(1_000),
+        }),
+        z.object({
+          operation: z.literal("duplicate"),
+          nodePath: z.string().min(1).max(1_000),
+          name: z.string().min(1).max(200).optional(),
+        }),
+      ]),
+      outputSchema: editorEditNodeOutputSchema,
+      annotations: writeAnnotations,
+    },
+    (input) => guarded(() => editorEditNode(editorBridge, config.editorBridgeEnabled, input)),
+  );
+
+  server.registerTool(
+    "godomaster_editor_ui",
+    {
+      title: "Operate Godot Editor UI",
+      description: "Open a scene, select a node in the editor/inspector, save the current scene, or request play/stop for the current scene through the live editor bridge.",
+      inputSchema: z.discriminatedUnion("operation", [
+        z.object({
+          operation: z.literal("open_scene"),
+          scenePath: z.string().min(1).max(1_000),
+        }),
+        z.object({
+          operation: z.literal("select_node"),
+          nodePath: z.string().min(1).max(1_000),
+        }),
+        z.object({ operation: z.literal("save_scene") }),
+        z.object({ operation: z.literal("play_scene") }),
+        z.object({ operation: z.literal("stop_scene") }),
+      ]),
+      outputSchema: editorUiOutputSchema,
+      annotations: writeAnnotations,
+    },
+    (input) => guarded(() => editorUi(editorBridge, config.editorBridgeEnabled, input)),
+  );
+
+  server.registerTool(
+    "godomaster_install_editor_bridge",
+    {
+      title: "Install Godot Editor Bridge Addon",
+      description: "Write the bundled GodoMaster editor bridge addon into the project and enable it in project.godot. Requires GODOMASTER_ENABLE_WRITES=1; overwrite and dryRun are supported.",
+      inputSchema: z.object({
+        projectRoot: z.string().min(1).optional(),
+        overwrite: z.boolean().optional(),
+        dryRun: z.boolean().optional(),
+      }),
+      outputSchema: installEditorBridgeOutputSchema,
+      annotations: writeAnnotations,
+    },
+    (input) => guarded(async () => {
+      const projectRoot = resolveProjectRoot(input.projectRoot, config);
+      const { projectRoot: _projectRoot, ...installInput } = input;
+      return installEditorBridge(projectRoot, installInput, config.writesEnabled);
     }),
   );
 

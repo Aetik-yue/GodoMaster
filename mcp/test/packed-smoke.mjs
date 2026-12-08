@@ -53,7 +53,7 @@ async function main() {
   }
   const packageEntries = await readdir(packageDir);
   for (const entry of packageEntries) {
-    assert.ok(["dist", "data", "README.md", "LICENSE", "package.json", "node_modules"].includes(entry), `Unexpected package entry: ${entry}`);
+    assert.ok(["dist", "data", "editor-addon", "README.md", "LICENSE", "package.json", "node_modules"].includes(entry), `Unexpected package entry: ${entry}`);
   }
 
   const unrelatedRoot = await mkdtemp(join(tmpdir(), "godomaster packed 无关 cwd "));
@@ -64,6 +64,7 @@ async function main() {
   await mkdir(projectRoot, { recursive: true });
   await mkdir(writeRoot);
   await writeFile(join(projectRoot, "project.godot"), "config_version=5\n\n[application]\nconfig/name=\"Packed Smoke\"\n");
+  await writeFile(join(writeRoot, "project.godot"), "config_version=5\n");
 
   const beforeHash = await hashTree(skillDir);
   const beforeProjectHash = await hashTree(projectRoot);
@@ -75,12 +76,16 @@ async function main() {
     "GODOMASTER_GODOT_PATH",
     "GODOMASTER_ENABLE_WRITES",
     "GODOMASTER_ENABLE_PROCESS_LAUNCH",
+    "GODOMASTER_ENABLE_EDITOR_BRIDGE",
+    "GODOMASTER_EDITOR_BRIDGE_PORT",
     "CLAUDE_PLUGIN_ROOT",
   ]) delete env[key];
   env.GODOMASTER_SKILL_ROOT = skillDir;
   env.GODOMASTER_PROJECT_ROOT = sandboxRoot;
   env.GODOMASTER_GODOT_PATH = process.execPath;
   env.GODOMASTER_ENABLE_WRITES = "1";
+  env.GODOMASTER_ENABLE_EDITOR_BRIDGE = "1";
+  env.GODOMASTER_EDITOR_BRIDGE_PORT = "65534";
 
   const child = spawn(process.execPath, [serverEntry], {
     cwd: unrelatedRoot,
@@ -190,6 +195,12 @@ async function main() {
       "godomaster_create_project",
       "godomaster_write_code",
       "godomaster_edit_project_files",
+      "godomaster_editor_edit_node",
+      "godomaster_editor_inspect_node",
+      "godomaster_editor_scene_tree",
+      "godomaster_editor_status",
+      "godomaster_editor_ui",
+      "godomaster_install_editor_bridge",
       "godomaster_launch_project",
       "godomaster_validate_project",
       "godomaster_run_tests",
@@ -198,7 +209,7 @@ async function main() {
       "godomaster_read_process_log",
       "godomaster_stop_process",
     ]) assert.ok(names.includes(expected), `Missing tool: ${expected}`);
-    assert.equal(names.length, 22);
+    assert.equal(names.length, 28);
 
     const catalog = structured(await request("tools/call", {
       name: "godomaster_catalog",
@@ -354,6 +365,21 @@ async function main() {
       arguments: {},
     }));
     assert.deepEqual(processes.jobs, []);
+
+    const editor = structured(await request("tools/call", {
+      name: "godomaster_editor_status",
+      arguments: {},
+    }));
+    assert.equal(editor.connected, false);
+
+    const bridgeInstall = structured(await request("tools/call", {
+      name: "godomaster_install_editor_bridge",
+      arguments: { projectRoot: writeRoot, dryRun: true },
+    }));
+    assert.equal(bridgeInstall.applied, false);
+    assert.equal(bridgeInstall.dryRun, true);
+    assert.ok(bridgeInstall.files.some((file) => file.path === "addons/godomaster_editor/plugin.gd"));
+    await assert.rejects(() => lstat(join(writeRoot, "addons/godomaster_editor/plugin.gd")), /ENOENT/);
 
     const scaffold = structured(await request("tools/call", {
       name: "godomaster_create_project",

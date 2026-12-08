@@ -25,6 +25,10 @@ test("resolveProjectRoot keeps explicit paths inside the configured project sand
     writesEnabled: false,
     processLaunchEnabled: false,
     engineExecutionEnabled: false,
+    editorBridgeEnabled: false,
+    editorBridgeHost: "127.0.0.1",
+    editorBridgePort: 9876,
+    editorBridgeToken: null,
     godotPath: null,
   };
 
@@ -51,6 +55,10 @@ test("resolveProjectRoot allows an explicit outside path only when override is e
     writesEnabled: false,
     processLaunchEnabled: false,
     engineExecutionEnabled: false,
+    editorBridgeEnabled: false,
+    editorBridgeHost: "127.0.0.1",
+    editorBridgePort: 9876,
+    editorBridgeToken: null,
     godotPath: null,
   };
 
@@ -88,6 +96,10 @@ test("resolveProjectRoot fails closed without a configured sandbox unless explic
     writesEnabled: false,
     processLaunchEnabled: false,
     engineExecutionEnabled: false,
+    editorBridgeEnabled: false,
+    editorBridgeHost: "127.0.0.1",
+    editorBridgePort: 9876,
+    editorBridgeToken: null,
     godotPath: null,
   };
   assert.throws(() => resolveProjectRoot(root, config), /Explicit project roots are disabled/);
@@ -111,6 +123,10 @@ test("Windows namespace project roots are rejected before filesystem access", { 
     writesEnabled: false,
     processLaunchEnabled: false,
     engineExecutionEnabled: false,
+    editorBridgeEnabled: false,
+    editorBridgeHost: "127.0.0.1",
+    editorBridgePort: 9876,
+    editorBridgeToken: null,
     godotPath: null,
   };
   for (const path of ["\\\\server\\share", "//server/share", "\\\\?\\C:\\project", "//?/C:/project"]) {
@@ -147,19 +163,34 @@ test("resolveConfig gates writes, engine execution, and process launch behind ex
   assert.equal(defaults.writesEnabled, false);
   assert.equal(defaults.processLaunchEnabled, false);
   assert.equal(defaults.engineExecutionEnabled, false);
+  assert.equal(defaults.editorBridgeEnabled, false);
   assert.equal(resolveConfig({ ...env, GODOMASTER_ENABLE_WRITES: "true" }).writesEnabled, false);
   assert.equal(resolveConfig({ ...env, GODOMASTER_ENABLE_PROCESS_LAUNCH: "yes" }).processLaunchEnabled, false);
   assert.equal(resolveConfig({ ...env, GODOMASTER_ENABLE_ENGINE_EXECUTION: "yes" }).engineExecutionEnabled, false);
+  assert.equal(resolveConfig({ ...env, GODOMASTER_ENABLE_EDITOR_BRIDGE: "true" }).editorBridgeEnabled, false);
 
   const enabled = resolveConfig({
     ...env,
     GODOMASTER_ENABLE_WRITES: "1",
     GODOMASTER_ENABLE_PROCESS_LAUNCH: "1",
     GODOMASTER_ENABLE_ENGINE_EXECUTION: "1",
+    GODOMASTER_ENABLE_EDITOR_BRIDGE: "1",
   });
   assert.equal(enabled.writesEnabled, true);
   assert.equal(enabled.processLaunchEnabled, true);
   assert.equal(enabled.engineExecutionEnabled, true);
+  assert.equal(enabled.editorBridgeEnabled, true);
+  assert.equal(enabled.editorBridgeHost, "127.0.0.1");
+  assert.equal(enabled.editorBridgePort, 9876);
+
+  assert.throws(
+    () => resolveConfig({ ...env, GODOMASTER_EDITOR_BRIDGE_HOST: "0.0.0.0" }),
+    (error: unknown) => (error as { code?: string }).code === "INVALID_INPUT",
+  );
+  assert.throws(
+    () => resolveConfig({ ...env, GODOMASTER_EDITOR_BRIDGE_PORT: "70000" }),
+    (error: unknown) => (error as { code?: string }).code === "INVALID_INPUT",
+  );
 
   assert.throws(
     () => resolveConfig({ GODOMASTER_SKILL_ROOT: root, GODOMASTER_ENABLE_WRITES: "1" }),
@@ -171,6 +202,10 @@ test("resolveConfig gates writes, engine execution, and process launch behind ex
   );
   assert.throws(
     () => resolveConfig({ GODOMASTER_SKILL_ROOT: root, GODOMASTER_ENABLE_ENGINE_EXECUTION: "1" }),
+    (error: unknown) => (error as { code?: string }).code === "PROJECT_ROOT_REQUIRED",
+  );
+  assert.throws(
+    () => resolveConfig({ GODOMASTER_SKILL_ROOT: root, GODOMASTER_ENABLE_EDITOR_BRIDGE: "1" }),
     (error: unknown) => (error as { code?: string }).code === "PROJECT_ROOT_REQUIRED",
   );
 });

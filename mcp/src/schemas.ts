@@ -732,6 +732,77 @@ export const editFilesOutputSchema = z.object({
   warnings: stringArray,
 });
 
+const editorNodeSummarySchema = z.object({
+  path: z.string(),
+  name: z.string(),
+  type: z.string(),
+  childCount: z.number().int(),
+  depth: z.number().int(),
+});
+
+export const editorStatusOutputSchema = z.object({
+  schemaVersion,
+  connected: z.boolean(),
+  protocol: z.number().int().nullable(),
+  editorVersion: z.string().nullable(),
+  projectPath: z.string().nullable(),
+  editedScenePath: z.string().nullable(),
+  selectedNodePaths: stringArray,
+  playing: z.boolean(),
+  error: z.object({ code: z.string(), message: z.string() }).nullable(),
+});
+
+export const editorSceneTreeOutputSchema = z.object({
+  schemaVersion,
+  scenePath: z.string(),
+  rootName: z.string(),
+  rootType: z.string(),
+  nodes: z.array(editorNodeSummarySchema),
+  truncated: z.boolean(),
+  warnings: stringArray,
+});
+
+export const editorInspectNodeOutputSchema = z.object({
+  schemaVersion,
+  nodePath: z.string(),
+  name: z.string(),
+  type: z.string(),
+  properties: z.array(z.object({
+    name: z.string(),
+    type: z.string(),
+    value: z.string(),
+  })),
+  warnings: stringArray,
+});
+
+export const editorEditNodeOutputSchema = z.object({
+  schemaVersion,
+  operation: z.enum(["create", "set_property", "delete", "rename", "reparent", "duplicate"]),
+  nodePath: z.string(),
+  createdPath: z.string().optional(),
+  warnings: stringArray,
+});
+
+export const editorUiOutputSchema = z.object({
+  schemaVersion,
+  operation: z.enum(["open_scene", "select_node", "save_scene", "play_scene", "stop_scene"]),
+  applied: z.boolean(),
+  message: z.string(),
+  warnings: stringArray,
+});
+
+export const installEditorBridgeOutputSchema = z.object({
+  schemaVersion,
+  projectRoot: z.string(),
+  applied: z.boolean(),
+  dryRun: z.boolean(),
+  pluginPath: z.string(),
+  files: z.array(writeFileResultSchema),
+  totalBytes: z.number().int(),
+  nextSteps: stringArray,
+  warnings: stringArray,
+});
+
 export const referenceResourceOutputSchema = z.object({
   schemaVersion,
   referenceId: z.string(),

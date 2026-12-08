@@ -35,7 +35,7 @@ test("MCP stdio server exposes default-read-only knowledge, audit, planning, and
     script: await hashFile(join(projectRoot, "player.gd")),
   };
 
-  const client = new Client({ name: "godomaster-mcp-test", version: "2.7.0" });
+  const client = new Client({ name: "godomaster-mcp-test", version: "2.8.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -57,6 +57,11 @@ test("MCP stdio server exposes default-read-only knowledge, audit, planning, and
       "godomaster_create_project",
       "godomaster_detect_godot",
       "godomaster_edit_project_files",
+      "godomaster_editor_edit_node",
+      "godomaster_editor_inspect_node",
+      "godomaster_editor_scene_tree",
+      "godomaster_editor_status",
+      "godomaster_editor_ui",
       "godomaster_evaluate_acceptance",
       "godomaster_generate_code",
       "godomaster_get_process_status",
@@ -64,6 +69,7 @@ test("MCP stdio server exposes default-read-only knowledge, audit, planning, and
       "godomaster_get_version_info",
       "godomaster_inspect_project_static",
       "godomaster_inspect_resource_graph",
+      "godomaster_install_editor_bridge",
       "godomaster_launch_project",
       "godomaster_plan_acceptance",
       "godomaster_read_process_log",
@@ -78,7 +84,14 @@ test("MCP stdio server exposes default-read-only knowledge, audit, planning, and
     ]) {
       assert.ok(names.includes(expected), `missing tool ${expected}`);
     }
-    const mutating = new Set(["godomaster_create_project", "godomaster_write_code", "godomaster_edit_project_files"]);
+    const mutating = new Set([
+      "godomaster_create_project",
+      "godomaster_write_code",
+      "godomaster_edit_project_files",
+      "godomaster_editor_edit_node",
+      "godomaster_editor_ui",
+      "godomaster_install_editor_bridge",
+    ]);
     const launching = new Set(["godomaster_launch_project"]);
     const engine = new Set(["godomaster_validate_project", "godomaster_run_tests"]);
     const processControl = new Set(["godomaster_stop_process"]);
@@ -118,7 +131,7 @@ test("MCP stdio server exposes default-read-only knowledge, audit, planning, and
       name: "godomaster_get_version_info",
       arguments: { engineVersion: "4.4.1-stable", capability: "export_storage" },
     });
-    assert.equal(structured(version).release.version, "2.7.0");
+    assert.equal(structured(version).release.version, "2.8.0");
 
     const manualDetection = await client.callTool({
       name: "godomaster_detect_godot",

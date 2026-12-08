@@ -4,6 +4,30 @@ All notable changes to GodoMaster are documented in this file.
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-08
+
+### Added
+
+- Added a bundled `godomaster_editor` Godot editor addon that exposes a loopback JSON bridge for live editor operations.
+- Added `godomaster_editor_status`, `godomaster_editor_scene_tree`, and `godomaster_editor_inspect_node` for editor state, scene-tree, and Inspector-style property inspection.
+- Added `godomaster_editor_edit_node` for undo/redo-aware node create, property set, delete, rename, reparent, and duplicate operations.
+- Added `godomaster_editor_ui` for opening scenes, selecting nodes in the editor, saving the current scene, and requesting play/stop.
+- Added `godomaster_install_editor_bridge` to install and enable the bundled addon from the MCP package.
+- Added `GODOMASTER_ENABLE_EDITOR_BRIDGE` as an explicit opt-in gate, with loopback host/port and optional token configuration.
+- Added editor bridge client, fake bridge protocol tests, addon installation tests, and cross-platform packed-smoke coverage.
+
+### Changed
+
+- The editor bridge addon is shipped under `mcp/editor-addon/godomaster_editor` and included in the packaged MCP artifact.
+- Editor bridge tools remain disabled unless the explicit gate is enabled and the project root is configured.
+- Documentation now covers editor bridge installation, token/port configuration, and the distinction between live editor state and saved project files.
+
+### Security
+
+- The bridge binds to loopback by default and rejects non-loopback host configuration.
+- Only fixed bridge operations are exposed; arbitrary GDScript execution, arbitrary method calls, and unrestricted editor commands are not available.
+- Editor mutations use Godot's undo/redo history and only operate on the currently edited scene.
+
 ## [2.7.0] - 2026-12-08
 
 ### Added
