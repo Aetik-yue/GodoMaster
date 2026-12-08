@@ -1,6 +1,6 @@
 # GodoMaster 发布检查清单
 
-本清单用于 2.6.0 及后续版本。准备阶段不创建 tag、不发布 Release、不提交或推送；只有维护者明确执行发布时，才进行下方标记为“发布时”的步骤。每项都应保留命令、退出码、日志或截图作为证据，不能把“未运行”记为“通过”。
+本清单用于 2.7.0 及后续版本。准备阶段不创建 tag、不发布 Release、不提交或推送；只有维护者明确执行发布时，才进行下方标记为“发布时”的步骤。每项都应保留命令、退出码、日志或截图作为证据，不能把“未运行”记为“通过”。
 
 ## 1. CI 与质量门禁
 
@@ -11,7 +11,7 @@
 - [ ] `bash tests/install.test.sh` 的全部离线安装器回归检查通过。
 - [ ] ShellCheck 对 `install.sh` 与 `tests/install.test.sh` 无新增告警。
 - [ ] 在 `mcp/` 中使用 `npm ci`，随后 `npm run typecheck`、`npm run build`、`npm test` 全部通过。
-- [ ] 测试明确覆盖工具成功/失败响应、稳定错误码、生命周期阶段筛选、任务路由、验收证据评估、计划预检、detect 安全边界、沙箱/override/未配置根策略、full/section 资源、静态检查分页/筛选/指纹、文档模板、canonical 索引生命周期、写入路径/扩展名/大小限制、哈希覆盖保护、批次回滚、dry-run，以及固定 argv 启动与禁用门禁。
+- [ ] 测试明确覆盖工具成功/失败响应、稳定错误码、生命周期阶段筛选、任务路由、验收证据评估、计划预检、detect 安全边界、沙箱/override/未配置根策略、full/section 资源、静态检查分页/筛选/指纹、文档模板、canonical 索引生命周期、写入路径/扩展名/大小限制、哈希覆盖保护、批次回滚、dry-run、patch/rename/delete、资源依赖图/缺失引用/循环、固定 argv 验证与测试、进程状态/日志/停止，以及固定 argv 启动与禁用门禁。
 - [ ] 所有 Godot 代码示例均为 GDScript-oriented；生命周期文档明确区分非代码交付物。任何 Godot 引擎行为声明都附有实际验证版本，未验证的范围明确标注。
 
 ## 2. 版本与文档一致性
@@ -25,7 +25,7 @@
 - [ ] `MIGRATION.md` 覆盖旧 npm 用户、插件更新、MCP 手动配置、沙箱/override 与回滚。
 - [ ] 根 README 与 `mcp/README.md` 对生命周期阶段、工具、资源、测试命令、detect 安全边界和成功响应 schema 的描述一致。
 - [ ] README 生命周期矩阵中的 reference ID 与 `lifecycle.json` 一致；专业建议限制、C# 与 console 边界、CI 验证范围均明确。
-- [ ] `.mcp.json.example` 仅包含 canonical skill、可选项目根、可选 `GODOMASTER_GODOT_PATH` 与默认值为 `0` 的写入/启动开关示例；仓库没有实际 `.mcp.json`，没有自动启用 MCP。
+- [ ] `.mcp.json.example` 仅包含 canonical skill、可选项目根、可选 `GODOMASTER_GODOT_PATH` 与默认值为 `0` 的写入/引擎执行/启动开关示例；仓库没有实际 `.mcp.json`，没有自动启用 MCP。
 - [ ] `npm pack --dry-run` 的包内容只包含预期文件；发布包不包含 canonical skill 副本、测试、本机配置或缓存。
 
 ## 3. 安装与 packed 冒烟
@@ -37,9 +37,10 @@
 - [ ] 对 packed 安装执行包内容 allowlist 与声明 bin 入口检查，确认 `dist/index.js`、模板和别名数据存在。
 - [ ] 用 MCP 客户端连接 packed 服务器，完成 stdio 握手，并验证全部工具、资源与 prompt 列表。
 - [ ] 对 packed 安装执行只读路由、知识搜索、reference full/section 读取、项目检测、静态检查分页、验收计划/预检、证据评估、代码生成和索引刷新冒烟；确认只读 fixture 没有被修改。
-- [ ] 在写入开启的临时沙箱中验证 `godomaster_write_code` 创建/哈希覆盖/读回、`godomaster_create_project` dry-run、`godomaster_launch_project` dry-run，以及未开启启动时返回 `PROCESS_LAUNCH_DISABLED`；确认没有真实启动 Godot。
+- [ ] 在写入开启的临时沙箱中验证 `godomaster_write_code` 创建/哈希覆盖/读回、`godomaster_edit_project_files` 的 patch/rename/delete 回滚、`godomaster_create_project` dry-run、`godomaster_launch_project` dry-run 与日志 job、`godomaster_get_process_status`/`read_process_log`/`stop_process`，以及未开启对应门禁时返回 `WRITES_DISABLED`、`ENGINE_EXECUTION_DISABLED` 或 `PROCESS_LAUNCH_DISABLED`；确认没有真实启动 Godot。
+- [ ] 在引擎执行开启的临时项目中验证 `godomaster_validate_project` 的 import/script 固定参数、超时和错误输出，以及 `godomaster_run_tests` 的 GdUnit4/自定义入口；CI 不要求真实 Godot，可用注入 runner 验证。
 - [ ] 验证成功工具结果包含 `schemaVersion: 1`、符合声明 output schema 的 `structuredContent`，以及等价 JSON 文本。
-- [ ] 验证越界项目根、受保护路径、未配置根默认拒绝、显式 opt-in、禁用 override、写入/启动默认禁用和精确 `=1` 开关的行为符合文档；失败结果返回 `isError: true` 与稳定 `error.code`，不伪装为成功。
+- [ ] 验证越界项目根、受保护路径、未配置根默认拒绝、显式 opt-in、禁用 override、写入/引擎执行/启动默认禁用和精确 `=1` 开关的行为符合文档；失败结果返回 `isError: true` 与稳定 `error.code`，不伪装为成功。
 - [ ] 验证模板或别名数据缺失/损坏时启动或刷新失败，且刷新失败继续提供上一份完整快照。
 - [ ] 删除隔离目录与临时安装，确保开发工作树没有被测试改写。
 
@@ -60,4 +61,4 @@
 - [ ] 确认 MCP 代码、构建产物和客户端配置能够一起回滚，并重新执行 `npm ci`、构建与测试。
 - [ ] 确认 canonical 参考不会与回滚后的插件/技能副本混用；必要时按上一版本恢复整个 canonical 目录。
 - [ ] 回滚后重启客户端，验证版本、路由、detect/资源可用性和默认只读边界。
-- [ ] 若已发布版本存在安全问题，先禁用 MCP、撤销 `GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`，并清除 `GODOMASTER_ENABLE_WRITES=1` 与 `GODOMASTER_ENABLE_PROCESS_LAUNCH=1`，再回滚并记录事件与影响范围。
+- [ ] 若已发布版本存在安全问题，先禁用 MCP、撤销 `GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`，并清除 `GODOMASTER_ENABLE_WRITES=1`、`GODOMASTER_ENABLE_ENGINE_EXECUTION=1` 与 `GODOMASTER_ENABLE_PROCESS_LAUNCH=1`，再回滚并记录事件与影响范围。

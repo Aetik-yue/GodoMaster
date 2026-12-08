@@ -17,7 +17,11 @@ import { generateCode } from "./tools/generate-code.js";
 import { readProjectFile } from "./tools/read-project-file.js";
 import { createProject } from "./tools/create-project.js";
 import { writeCode } from "./tools/write-code.js";
-import { launchGodot } from "./godot/launch-provider.js";
+import { validateProject } from "./tools/validate-project.js";
+import { runTests } from "./tools/run-tests.js";
+import { inspectResourceGraph } from "./tools/resource-graph.js";
+import { editFiles } from "./lib/safe-edit.js";
+import { GodotProcessManager } from "./godot/process-manager.js";
 import { detectGodot } from "./godot/detect-context.js";
 import { registerResources } from "./resources/register-resources.js";
 import {
@@ -37,7 +41,14 @@ import {
   readProjectFileOutputSchema,
   writeCodeOutputSchema,
   createProjectOutputSchema,
-  godotLaunchOutputSchema,
+  managedLaunchOutputSchema,
+  validateProjectOutputSchema,
+  runTestsOutputSchema,
+  resourceGraphOutputSchema,
+  processStatusOutputSchema,
+  processLogOutputSchema,
+  stopProcessOutputSchema,
+  editFilesOutputSchema,
 } from "./schemas.js";
 
 const readOnlyAnnotations = {
@@ -59,6 +70,20 @@ const launchAnnotations = {
   destructiveHint: true,
   idempotentHint: false,
   openWorldHint: true,
+} as const;
+
+const engineAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: false,
+  openWorldHint: false,
+} as const;
+
+const processControlAnnotations = {
+  readOnlyHint: false,
+  destructiveHint: true,
+  idempotentHint: false,
+  openWorldHint: false,
 } as const;
 
 function textResult(data: unknown) {
@@ -116,6 +141,7 @@ function normalizeSdkToolErrors(server: McpServer): void {
 
 export async function createServer(config: ServerConfig): Promise<McpServer> {
   const indexStore = await IndexStore.create({ skillRoot: config.skillRoot });
+  const processManager = new GodotProcessManager();
   const server = new McpServer({
     name: "godomaster",
     version: indexStore.get().release.version,
@@ -396,13 +422,13 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
     "godomaster_launch_project",
     {
       title: "Launch Godot Project",
-      description: "Launch the configured Godot executable with fixed argv for editor or game mode. Requires GODOMASTER_ENABLE_PROCESS_LAUNCH=1; dryRun validates and returns argv without spawning.",
+      description: "Launch the configured Godot executable with fixed argv for editor or game mode, capture process logs, and return a job ID for lifecycle management. Requires GODOMASTER_ENABLE_PROCESS_LAUNCH=1; dryRun validates and returns argv without spawning.",
       inputSchema: z.object({
         projectRoot: z.string().min(1).optional(),
         mode: z.enum(["editor", "game"]),
         dryRun: z.boolean().optional(),
       }),
-      outputSchema: godotLaunchOutputSchema,
+      outputSchema: managedLaunchOutputSchema,
       annotations: launchAnnotations,
     },
     (input) => guarded(async () => {
@@ -410,11 +436,179 @@ export async function createServer(config: ServerConfig): Promise<McpServer> {
         throw new GodoMasterError("A configured project root is required for process launch.", { code: "PROJECT_ROOT_REQUIRED" });
       }
       const projectRoot = resolveProjectRoot(input.projectRoot, config);
-      return launchGodot(input, {
+      return processManager.launch(input, {
         projectRoot,
         godotPath: config.godotPath,
         launchEnabled: config.processLaunchEnabled,
       });
+    }),
+  );
+
+  server.registerTool(
+    "godomaster_validate_project",
+    {
+      title: "Validate Godot Project Headlessly",
+      description: "Run fixed-argument Godot headless import validation or a single script parse check. Requires GODOMASTER_ENABLE_ENGINE_EXECUTION=1; exit codes and captured output are returned without claiming runtime validation.",
+      inputSchema: z.object({
+        projectRoot: z.string().min(1).optional(),
+        mode: z.enum(["import", "script"]),
+        scriptPath: z.string().min(1).max(500).optional(),
+        timeoutMs: z.number().int().min(5_000).max(300_000).optional(),
+      }),
+      outputSchema: validateProjectOutputSchema,
+      annotations: engineAnnotations,
+    },
+    (input) => guarded(async () => {
+      const projectRoot = resolveProjectRoot(input.projectRoot, config);
+      const { projectRoot: _projectRoot, ...validateInput } = input;
+      return validateProject(projectRoot, validateInput, {
+        godotPath: config.godotPath,
+        engineExecutionEnabled: config.engineExecutionEnabled,
+      });
+    }),
+  );
+
+  server.registerTool(
+    "godomaster_run_tests",
+    {
+      title: "Run Project Tests",
+      description: "Run GdUnit4 or a project custom test entry through fixed-argument Godot headless execution and return the exit code with captured stdout/stderr. Requires GODOMASTER_ENABLE_ENGINE_EXECUTION=1.",
+      inputSchema: z.object({
+        projectRoot: z.string().min(1).optional(),
+        runner: z.enum(["gdunit4", "custom"]),
+        testRoot: z.string().min(1).max(500).optional(),
+        scriptPath: z.string().min(1).max(500).optional(),
+        timeoutMs: z.number().int().min(5_000).max(300_000).optional(),
+      }),
+      outputSchema: runTestsOutputSchema,
+      annotations: engineAnnotations,
+    },
+    (input) => guarded(async () => {
+      const projectRoot = resolveProjectRoot(input.projectRoot, config);
+      const { projectRoot: _projectRoot, ...testInput } = input;
+      return runTests(projectRoot, testInput, {
+        godotPath: config.godotPath,
+        engineExecutionEnabled: config.engineExecutionEnabled,
+      });
+    }),
+  );
+
+  server.registerTool(
+    "godomaster_inspect_resource_graph",
+    {
+      title: "Inspect Godot Resource Graph",
+      description: "Build a read-only dependency graph from project.godot, scene/resource ext_resource declarations, and GDScript load/preload literals. Reports missing paths and cycles without invoking Godot.",
+      inputSchema: z.object({
+        projectRoot: z.string().min(1).optional(),
+        maxNodes: z.number().int().min(1).max(2_000).optional(),
+        maxEdges: z.number().int().min(1).max(10_000).optional(),
+      }),
+      outputSchema: resourceGraphOutputSchema,
+      annotations: readOnlyAnnotations,
+    },
+    (input) => guarded(async () => {
+      const projectRoot = resolveProjectRoot(input.projectRoot, config);
+      return inspectResourceGraph(projectRoot, { maxNodes: input.maxNodes, maxEdges: input.maxEdges });
+    }),
+  );
+
+  server.registerTool(
+    "godomaster_get_process_status",
+    {
+      title: "Get Managed Godot Process Status",
+      description: "List MCP-started Godot jobs or read one job by ID, including PID, lifecycle status, exit code, and log size.",
+      inputSchema: z.object({
+        jobId: z.string().min(1).max(200).optional(),
+      }),
+      outputSchema: processStatusOutputSchema,
+      annotations: readOnlyAnnotations,
+    },
+    (input) => guarded(async () => ({
+      jobs: input.jobId ? [await processManager.get(input.jobId)] : await processManager.list(),
+    })),
+  );
+
+  server.registerTool(
+    "godomaster_read_process_log",
+    {
+      title: "Read Managed Godot Process Log",
+      description: "Read captured stdout/stderr for an MCP-started Godot job with character pagination.",
+      inputSchema: z.object({
+        jobId: z.string().min(1).max(200),
+        offset: z.number().int().min(0).optional(),
+        maxChars: z.number().int().min(1_000).max(100_000).optional(),
+      }),
+      outputSchema: processLogOutputSchema,
+      annotations: readOnlyAnnotations,
+    },
+    (input) => guarded(() => processManager.readLog(input.jobId, { offset: input.offset, maxChars: input.maxChars })),
+  );
+
+  server.registerTool(
+    "godomaster_stop_process",
+    {
+      title: "Stop Managed Godot Process",
+      description: "Send SIGTERM to a Godot process started by this MCP server and wait briefly for its exit. Only job IDs from this server are accepted.",
+      inputSchema: z.object({
+        jobId: z.string().min(1).max(200),
+        timeoutMs: z.number().int().min(500).max(30_000).optional(),
+      }),
+      outputSchema: stopProcessOutputSchema,
+      annotations: processControlAnnotations,
+    },
+    (input) => guarded(async () => {
+      const result = await processManager.stop(input.jobId, input.timeoutMs);
+      return { stopped: result.stopped, status: result.status, job: result.summary };
+    }),
+  );
+
+  server.registerTool(
+    "godomaster_edit_project_files",
+    {
+      title: "Edit Project Files",
+      description: "Apply transactional write, exact-text patch, rename, or delete operations inside the configured project sandbox. Destructive operations require expectedSha256 and the whole batch rolls back on failure. Requires GODOMASTER_ENABLE_WRITES=1; dryRun is supported.",
+      inputSchema: z.object({
+        projectRoot: z.string().min(1).optional(),
+        operations: z.array(z.discriminatedUnion("kind", [
+          z.object({
+            kind: z.literal("write"),
+            path: z.string().min(1).max(500),
+            content: z.string().max(524_288),
+            expectedSha256: z.string().regex(/^[a-f0-9]{64}$/i).optional(),
+          }),
+          z.object({
+            kind: z.literal("patch"),
+            path: z.string().min(1).max(500),
+            expectedSha256: z.string().regex(/^[a-f0-9]{64}$/i),
+            replacements: z.array(z.object({
+              oldText: z.string().min(1).max(100_000),
+              newText: z.string().max(100_000),
+              replaceAll: z.boolean().optional(),
+            })).min(1).max(50),
+          }),
+          z.object({
+            kind: z.literal("rename"),
+            path: z.string().min(1).max(500),
+            to: z.string().min(1).max(500),
+            expectedSha256: z.string().regex(/^[a-f0-9]{64}$/i),
+          }),
+          z.object({
+            kind: z.literal("delete"),
+            path: z.string().min(1).max(500),
+            expectedSha256: z.string().regex(/^[a-f0-9]{64}$/i),
+          }),
+        ])).min(1).max(20),
+        dryRun: z.boolean().optional(),
+      }),
+      outputSchema: editFilesOutputSchema,
+      annotations: writeAnnotations,
+    },
+    (input) => guarded(async () => {
+      if (!config.writesEnabled) {
+        throw new GodoMasterError("Project writes are disabled. Set GODOMASTER_ENABLE_WRITES=1.", { code: "WRITES_DISABLED" });
+      }
+      const projectRoot = resolveProjectRoot(input.projectRoot, config);
+      return editFiles(projectRoot, input.operations, input.dryRun === true);
     }),
   );
 

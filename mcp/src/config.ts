@@ -10,6 +10,7 @@ export interface ServerConfig {
   allowUnconfiguredProjectRoot: boolean;
   writesEnabled: boolean;
   processLaunchEnabled: boolean;
+  engineExecutionEnabled: boolean;
   godotPath: string | null;
 }
 
@@ -63,9 +64,10 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ServerConfi
     : null;
   const writesEnabled = env.GODOMASTER_ENABLE_WRITES === "1";
   const processLaunchEnabled = env.GODOMASTER_ENABLE_PROCESS_LAUNCH === "1";
-  if ((writesEnabled || processLaunchEnabled) && !projectRoot) {
+  const engineExecutionEnabled = env.GODOMASTER_ENABLE_ENGINE_EXECUTION === "1";
+  if ((writesEnabled || processLaunchEnabled || engineExecutionEnabled) && !projectRoot) {
     throw new GodoMasterError(
-      "GODOMASTER_PROJECT_ROOT or CLAUDE_PROJECT_DIR is required when writes or process launch are enabled.",
+      "GODOMASTER_PROJECT_ROOT or CLAUDE_PROJECT_DIR is required when writes, engine execution, or process launch are enabled.",
       { code: "PROJECT_ROOT_REQUIRED" },
     );
   }
@@ -77,6 +79,7 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env): ServerConfi
     allowUnconfiguredProjectRoot: env.GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT === "1",
     writesEnabled,
     processLaunchEnabled,
+    engineExecutionEnabled,
     godotPath,
   };
 }

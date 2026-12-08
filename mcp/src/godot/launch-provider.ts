@@ -70,7 +70,7 @@ export function buildGodotLaunchEnvironment(
   return env;
 }
 
-function inspectExecutable(executablePath: string, projectRoot: string): string {
+export function inspectGodotExecutable(executablePath: string, projectRoot: string): string {
   if (!isAbsolute(executablePath)) {
     throw new GodoMasterError("GODOMASTER_GODOT_PATH must be an absolute path.", { code: "INVALID_INPUT" });
   }
@@ -165,7 +165,7 @@ export async function launchGodot(
     throw new GodoMasterError("GODOMASTER_GODOT_PATH is required for project launch.", { code: "NOT_FOUND" });
   }
   await readTextFile(context.projectRoot, "project.godot", 1024 * 1024);
-  const executablePath = inspectExecutable(context.godotPath, context.projectRoot);
+  const executablePath = inspectGodotExecutable(context.godotPath, context.projectRoot);
   const argv = buildGodotLaunchArgv(input.mode, context.projectRoot);
 
   const base: GodotLaunchOutput = {
