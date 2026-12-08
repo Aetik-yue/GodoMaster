@@ -21,7 +21,7 @@ function toolError(result: Awaited<ReturnType<Client["callTool"]>>): string {
 }
 
 test("MCP consumer contract exposes stable tools, prompts, resources, and errors", { timeout: 30_000 }, async () => {
-  const client = new Client({ name: "godomaster-contract", version: "2.6.0" });
+  const client = new Client({ name: "godomaster-contract", version: "2.7.0" });
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -35,28 +35,37 @@ test("MCP consumer contract exposes stable tools, prompts, resources, and errors
       "godomaster_catalog",
       "godomaster_create_project",
       "godomaster_detect_godot",
+      "godomaster_edit_project_files",
       "godomaster_evaluate_acceptance",
       "godomaster_generate_code",
+      "godomaster_get_process_status",
       "godomaster_get_reference",
       "godomaster_get_version_info",
       "godomaster_inspect_project_static",
+      "godomaster_inspect_resource_graph",
       "godomaster_launch_project",
       "godomaster_plan_acceptance",
+      "godomaster_read_process_log",
       "godomaster_read_project_file",
       "godomaster_refresh_index",
       "godomaster_route_task",
+      "godomaster_run_tests",
       "godomaster_search_knowledge",
+      "godomaster_stop_process",
+      "godomaster_validate_project",
       "godomaster_write_code",
     ]);
-    const mutating = new Set(["godomaster_create_project", "godomaster_write_code"]);
+    const mutating = new Set(["godomaster_create_project", "godomaster_write_code", "godomaster_edit_project_files"]);
     const launching = new Set(["godomaster_launch_project"]);
+    const engine = new Set(["godomaster_validate_project", "godomaster_run_tests"]);
+    const processControl = new Set(["godomaster_stop_process"]);
     for (const tool of listed.tools) {
       if (launching.has(tool.name)) {
         assert.equal(tool.annotations?.readOnlyHint, false);
         assert.equal(tool.annotations?.destructiveHint, true);
         assert.equal(tool.annotations?.idempotentHint, false);
         assert.equal(tool.annotations?.openWorldHint, true);
-      } else if (mutating.has(tool.name)) {
+      } else if (mutating.has(tool.name) || engine.has(tool.name) || processControl.has(tool.name)) {
         assert.equal(tool.annotations?.readOnlyHint, false);
         assert.equal(tool.annotations?.destructiveHint, true);
         assert.equal(tool.annotations?.idempotentHint, false);

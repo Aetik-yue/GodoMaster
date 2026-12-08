@@ -62,14 +62,14 @@ The first command registers this repository as a marketplace. The second install
 Pin the current release tag:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.6.0/install.sh \
-  | bash -s -- --ref v2.6.0
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.7.0/install.sh \
+  | bash -s -- --ref v2.7.0
 ```
 
 Pin a full commit SHA:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.6.0/install.sh \
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.7.0/install.sh \
   | bash -s -- --ref <full-commit-sha>
 ```
 
@@ -85,12 +85,12 @@ Examples:
 
 ```bash
 # Check the installation status for the pinned tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.6.0/install.sh \
-  | bash -s -- --ref v2.6.0 --check
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.7.0/install.sh \
+  | bash -s -- --ref v2.7.0 --check
 
 # Force reinstall the pinned tag
-curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.6.0/install.sh \
-  | bash -s -- --ref v2.6.0 --force
+curl -fsSL https://raw.githubusercontent.com/Aetik-yue/GodoMaster/v2.7.0/install.sh \
+  | bash -s -- --ref v2.7.0 --force
 ```
 
 ### Manual Copy
@@ -197,15 +197,16 @@ When detailed technical reference is needed, read the following GodoMaster skill
 
 Once configured, the Agent will consult these references when answering Godot questions, sharing the same knowledge base as the Skill.
 
-## MCP Integration (Optional, Read-only by Default; Writes and Launch Require Explicit Opt-in)
+## MCP Integration (Optional, Read-only by Default; Writes, Engine Execution, and Launch Require Explicit Opt-in)
 
 The repository includes an independent `mcp/` subpackage that exposes the GodoMaster knowledge base to MCP clients over stdio. In its default configuration the server is read-only: it does not write project files, run tests, import resources, or launch the Godot editor or a game. When a Godot path is explicitly configured, detect may perform a bounded version probe with the fixed `--version` argument; it never loads the project.
 
-Controlled writes and launch require both an explicit switch and a configured project sandbox:
+Controlled writes, engine execution, and launch require both an explicit switch and a configured project sandbox:
 
-- `GODOMASTER_ENABLE_WRITES=1` enables `godomaster_create_project` and `godomaster_write_code`. Writes are restricted to allowlisted text/code extensions inside the project root, with path protection, per-file and per-batch limits, hash-protected overwrites, batch rollback, and `dryRun` support.
-- `GODOMASTER_ENABLE_PROCESS_LAUNCH=1` enables `godomaster_launch_project` using the absolute executable in `GODOMASTER_GODOT_PATH`, with fixed argv `--path <project> [--editor]`. There is no arbitrary command, arbitrary argument, shell, or deletion support.
-- Both switches require `GODOMASTER_PROJECT_ROOT` or `CLAUDE_PROJECT_DIR`; without one, startup fails rather than allowing unbounded writes or launch.
+- `GODOMASTER_ENABLE_WRITES=1` enables `godomaster_create_project`, `godomaster_write_code`, and `godomaster_edit_project_files`. Writes are restricted to allowlisted text/code extensions inside the project root, with path protection, per-file and per-batch limits, hash-protected overwrites, batch rollback, and `dryRun` support.
+- `GODOMASTER_ENABLE_ENGINE_EXECUTION=1` enables `godomaster_validate_project` and `godomaster_run_tests`. It uses only the absolute `GODOMASTER_GODOT_PATH` executable; validation is fixed-argument headless import or single-script parse checking, and tests use GdUnit4 or a project custom entrypoint. Project code may execute and `.godot/` may be written.
+- `GODOMASTER_ENABLE_PROCESS_LAUNCH=1` enables `godomaster_launch_project` using the absolute executable in `GODOMASTER_GODOT_PATH`, with fixed argv `--path <project> [--editor]`. Started jobs can be managed through `godomaster_get_process_status`, `godomaster_read_process_log`, and `godomaster_stop_process`.
+- All switches require `GODOMASTER_PROJECT_ROOT` or `CLAUDE_PROJECT_DIR`; without one, startup fails rather than allowing unbounded writes, execution, or launch.
 
 Plugin marketplace installation does not automatically install, configure, or enable this MCP server; client configuration is a deliberate user action.
 
@@ -214,9 +215,10 @@ Plugin marketplace installation does not automatically install, configure, or en
 | Mode | Required configuration | Available capabilities |
 |------|------------------------|------------------------|
 | **Knowledge-only** | Set only `GODOMASTER_SKILL_ROOT` | Catalog, task routing, knowledge search, reference reads, version gates, templates, and acceptance planning |
-| **Project-aware read-only** | Also set `GODOMASTER_PROJECT_ROOT` | Knowledge capabilities plus project file reads, context detection, and static preflight; nothing is written and Godot is never launched |
-| **Project write mode** | Also set `GODOMASTER_ENABLE_WRITES=1` | Controlled code writes and minimal Godot project scaffolding, all confined to the project sandbox |
-| **Project launch mode** | Also set `GODOMASTER_ENABLE_PROCESS_LAUNCH=1` and `GODOMASTER_GODOT_PATH` | Editor/game launch with fixed argv only; no arbitrary command execution |
+| **Project-aware read-only** | Also set `GODOMASTER_PROJECT_ROOT` | Knowledge capabilities plus project file reads, context detection, static preflight, resource dependency graph, and process status; nothing is written and Godot is never launched |
+| **Project write mode** | Also set `GODOMASTER_ENABLE_WRITES=1` | Controlled writes, patch/rename/delete edits, and minimal Godot project scaffolding, all confined to the project sandbox |
+| **Engine execution mode** | Also set `GODOMASTER_ENABLE_ENGINE_EXECUTION=1` and `GODOMASTER_GODOT_PATH` | Headless import validation and GdUnit4/custom test execution |
+| **Project launch mode** | Also set `GODOMASTER_ENABLE_PROCESS_LAUNCH=1` and `GODOMASTER_GODOT_PATH` | Editor/game launch with PID, log, and stop management; fixed argv only, no arbitrary command execution |
 
 Configure a project root only when you need to inspect or modify a specific Godot project. Knowledge search and routing work without one.
 
@@ -236,10 +238,10 @@ Use [.mcp.json.example](.mcp.json.example) as a template, merge `mcpServers.godo
 - `args[0]` points to the absolute path `.../GodoMaster/mcp/dist/index.js`;
 - `env.GODOMASTER_SKILL_ROOT` points to the canonical skill directory `.../GodoMaster/.claude/skills/godomaster`, including `SKILL.md`, `lifecycle.json`, and `references/`.
 - Optional `env.GODOMASTER_GODOT_PATH` explicitly selects the absolute path of a Godot executable; the example uses a placeholder path, so delete the key when it is not needed. It must resolve to a regular file outside the project root, and the probe uses only the fixed `--version` argument without loading the project.
-- Optional `env.GODOMASTER_PROJECT_ROOT` fixes the default project root and acts as the sandbox boundary for all reads, writes, and launches; explicit `projectRoot` values cannot escape it by default.
-- Without a configured project root, explicit `projectRoot` values are rejected unless `env.GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT=1` is intentionally set. Write and launch switches cannot bypass the project-root requirement.
+- Optional `env.GODOMASTER_PROJECT_ROOT` fixes the default project root and acts as the sandbox boundary for all reads, writes, engine execution, and launches; explicit `projectRoot` values cannot escape it by default.
+- Without a configured project root, explicit `projectRoot` values are rejected unless `env.GODOMASTER_ALLOW_UNCONFIGURED_PROJECT_ROOT=1` is intentionally set. Write, engine-execution, and launch switches cannot bypass the project-root requirement.
 - Escaping that boundary requires explicitly setting `env.GODOMASTER_ALLOW_PROJECT_ROOT_OVERRIDE=1`; it is disabled by default.
-- Writes are off by default; set `env.GODOMASTER_ENABLE_WRITES=1` only when needed. Launch is off by default; set `env.GODOMASTER_ENABLE_PROCESS_LAUNCH=1` only when needed. Configuring a project root or Godot path does not enable either capability automatically.
+- Writes are off by default; set `env.GODOMASTER_ENABLE_WRITES=1` only when needed. Engine execution is off by default; set `env.GODOMASTER_ENABLE_ENGINE_EXECUTION=1` only when needed. Launch is off by default; set `env.GODOMASTER_ENABLE_PROCESS_LAUNCH=1` only when needed. Configuring a project root or Godot path does not enable any capability automatically.
 
 The repository does not include an active `.mcp.json` and does not enable MCP automatically. See [mcp/README.md](mcp/README.md) for full configuration, security boundaries, and troubleshooting.
 
@@ -248,13 +250,15 @@ The repository does not include an active `.mcp.json` and does not enable MCP au
 1. `godomaster_route_task`: provide a task and optional `lifecycleStage` to get the relevant references, routes, and acceptance recommendations.
 2. `godomaster_get_reference`: read only the `overview` or `checklist` you need instead of pulling the full document.
 3. `godomaster_generate_code`: request a code or document starter with canonical provenance and constraints.
-4. `godomaster_inspect_project_static`: run static preflight in project-aware mode; skip this step when no project root is configured.
+4. `godomaster_inspect_project_static` and `godomaster_inspect_resource_graph`: run static preflight and scene/resource dependency inspection; skip when no project root is configured.
 5. `godomaster_read_project_file`: read the project text you intend to change and capture its `sourceContentHash`.
-6. `godomaster_write_code`: with writes enabled, overwrite existing files only with the matching `expectedSha256`, or preview with `dryRun`; `godomaster_create_project` scaffolds a minimal Godot 4.3–4.6 project into an empty directory.
-7. `godomaster_plan_acceptance`: build the stage-aware acceptance checklist. Parser, test, runtime, export, and visual checks still run in Godot or CI.
-8. `godomaster_evaluate_acceptance`: submit real evidence and receive a passed, failed, not-run, and blocked report.
+6. `godomaster_write_code` or `godomaster_edit_project_files`: with writes enabled, overwrite/patch/rename/delete files with matching `expectedSha256`, or preview with `dryRun`; `godomaster_create_project` scaffolds a minimal Godot 4.3–4.6 project into an empty directory.
+7. `godomaster_validate_project`: with engine execution enabled, run fixed-argument headless import or single-script parse checks and capture the exit code and output.
+8. `godomaster_run_tests`: run GdUnit4 or a custom entrypoint; the exit code and raw stdout/stderr are evidence, not an automatic pass claim.
+9. `godomaster_plan_acceptance`: build the stage-aware acceptance checklist. Parser, test, runtime, export, and visual checks still run in Godot or CI.
+10. `godomaster_evaluate_acceptance`: submit real evidence and receive a passed, failed, not-run, and blocked report.
 
-A successful write only means the files landed as requested; it does not prove Godot parsed or ran them. `godomaster_launch_project` only confirms process startup and explicitly reports `runtimeVerified: false`; Godot may execute project `@tool` scripts, plugins, and game code, and may write `.godot/` or user data on its own.
+A successful write only means the files landed as requested; it does not prove Godot parsed or ran them. `godomaster_validate_project` exit 0 only means the fixed headless check did not fail, not that runtime, scenes, tests, or export succeeded. `godomaster_launch_project` confirms process startup and returns a job ID; Godot may execute project `@tool` scripts, plugins, and game code, and may write `.godot/` or user data on its own. `godomaster_get_process_status`, `godomaster_read_process_log`, and `godomaster_stop_process` only manage jobs created by the current MCP server instance.
 
 ### MCP Tools
 
@@ -267,23 +271,30 @@ A successful write only means the files landed as requested; it does not prove G
 | `godomaster_get_version_info` | Query release metadata, Godot version gates, and validation evidence |
 | `godomaster_detect_godot` | Detect project configuration and version context read-only, without launching a Godot project |
 | `godomaster_inspect_project_static` | Perform read-only static checks on a Godot project |
+| `godomaster_inspect_resource_graph` | Build scene/resource/script dependency graphs, missing references, and cycles |
 | `godomaster_read_project_file` | Read UTF-8 project text with line pagination, truncation, and SHA-256 |
 | `godomaster_plan_acceptance` | Build an acceptance plan from canonical checklists with optional static preflight |
 | `godomaster_evaluate_acceptance` | Evaluate user-supplied acceptance evidence without running commands or Godot |
 | `godomaster_generate_code` | Return a code or Markdown document template with source and constraints without writing files |
 | `godomaster_create_project` | Scaffold a minimal Godot project into an empty sandbox directory (requires the write switch) |
 | `godomaster_write_code` | Create or overwrite allowlisted code/text files with hash protection, rollback, and dry-run (requires the write switch) |
-| `godomaster_launch_project` | Launch the configured Godot editor/game with fixed argv (requires the launch switch) |
+| `godomaster_edit_project_files` | Transactional write/patch/rename/delete file operations with hash protection (requires the write switch) |
+| `godomaster_validate_project` | Fixed-argument headless import or single-script parse check (requires the engine-execution switch) |
+| `godomaster_run_tests` | Run GdUnit4 or a custom test entrypoint with fixed arguments (requires the engine-execution switch) |
+| `godomaster_launch_project` | Launch the configured Godot editor/game with fixed argv and return a job ID (requires the launch switch) |
+| `godomaster_get_process_status` | Query MCP-started Godot jobs, PID, status, and log size |
+| `godomaster_read_process_log` | Read paginated stdout/stderr logs for an MCP-started job |
+| `godomaster_stop_process` | Stop an MCP-started job by job ID |
 | `godomaster_refresh_index` | Atomically refresh the in-memory canonical index without writing files |
 
-The MCP exposes lifecycle, catalog, version, version-gates, reference, full-reference, section-reference, and checklist resources, plus intake, implement-with-evidence, review-change, and acceptance-report prompts. `godomaster_catalog` and `godomaster_route_task` support `lifecycleStage`; `godomaster_get_reference` supports `overview`, `checklist`, `section`, and `full`. Static inspection supports `offset`, `limit`, status/rule/file/confidence filters, `nextOffset`, and `resultFingerprint` for continuation and page consistency. Every successful tool response guarantees `schemaVersion: 1`, `structuredContent` matching its advertised output schema, and equivalent JSON text; failures return `isError: true` with a stable error code. Code and lifecycle-document templates carry canonical source provenance. Index, templates, and aliases share one snapshot; call `godomaster_refresh_index` to atomically refresh after canonical content changes. Acceptance plans use stage-aware defaults, evidence supports `not_applicable`, and evaluation only organizes user evidence without running tests. Detect and static inspection are read-only prechecks, not substitutes for Godot parser, import, runtime, test, or export validation; write and launch results are likewise not acceptance evidence.
+The MCP exposes lifecycle, catalog, version, version-gates, reference, full-reference, section-reference, and checklist resources, plus intake, implement-with-evidence, review-change, and acceptance-report prompts. `godomaster_catalog` and `godomaster_route_task` support `lifecycleStage`; `godomaster_get_reference` supports `overview`, `checklist`, `section`, and `full`. Static inspection supports `offset`, `limit`, status/rule/file/confidence filters, `nextOffset`, and `resultFingerprint` for continuation and page consistency. Every successful tool response guarantees `schemaVersion: 1`, `structuredContent` matching its advertised output schema, and equivalent JSON text; failures return `isError: true` with a stable error code. Code and lifecycle-document templates carry canonical source provenance. Index, templates, and aliases share one snapshot; call `godomaster_refresh_index` to atomically refresh after canonical content changes. Acceptance plans use stage-aware defaults, evidence supports `not_applicable`, and evaluation only organizes user evidence without running tests. Detect, static inspection, and the resource graph are read-only prechecks, not substitutes for Godot parser, import, runtime, test, or export validation; write, validation, test, and launch results are likewise not acceptance evidence.
 
-Write-tool boundary: only `.gd`, `.tscn`, `.tres`, `.gdshader`, `.shader`, `.cfg`, `.godot`, `.json`, `.md`, `.txt`, and `.gitignore` are allowed; absolute paths, `..`, symbolic links, `.git`, `.godot`, `node_modules`, `.env*`, secret-like files, and Windows reserved names are rejected; limits are 512 KiB per file and 20 files/2 MiB per batch; existing files require a matching `expectedSha256`; any batch failure rolls back files already written. The launch tool accepts only an absolute executable path in `GODOMASTER_GODOT_PATH`, never searches PATH, rejects executables inside the project root, and never builds a shell command.
+Write-tool boundary: only `.gd`, `.tscn`, `.tres`, `.gdshader`, `.shader`, `.cfg`, `.godot`, `.json`, `.md`, `.txt`, and `.gitignore` are allowed; absolute paths, `..`, symbolic links, `.git`, `.godot`, `node_modules`, `.env*`, secret-like files, and Windows reserved names are rejected; limits are 512 KiB per file and 20 files/2 MiB per batch; overwrite, patch, rename, and delete require a matching `expectedSha256`; any batch failure rolls back files already written. Engine execution accepts only an absolute executable path in `GODOMASTER_GODOT_PATH`, never searches PATH, rejects executables inside the project root, and uses fixed command templates; tests only add a validated project `testRoot` or `scriptPath`. Launch uses fixed argv and never builds a shell command; process status, log, and stop only accept job IDs created by the current MCP server instance.
 
 ## Scope and Limitations
 
 - **No live market data, sales forecasts, or professional legal, tax, or financial advice.** Lifecycle references provide workflows, checklists, and escalation paths; qualified people must make final decisions.
-- **No automatic marketing, community, support, backend, payment, or storefront operations.** The MCP is read-only by default and does not publish content or change live configuration; write and launch capabilities apply only to a configured project sandbox under explicit switches.
+- **No automatic marketing, community, support, backend, payment, or storefront operations.** The MCP is read-only by default and does not publish content or change live configuration; write, engine-execution, and launch capabilities apply only to a configured project sandbox under explicit switches.
 - **C# is not currently an equivalent support track.** Code templates and static audit are GDScript-oriented; C# projects still require their own compilation and tests.
 - **Console porting, certification, and platform-holder workflows are outside the current documentation scope.** Covered export targets are the documented desktop, web, and mobile platforms.
 - **The Godot range is documented guidance, not a verified guarantee.** Only explicitly recorded test runs count as engine verification; CI validates GodoMaster itself, not games or every engine/renderer/platform combination.
@@ -331,7 +342,7 @@ GodoMaster/
 ├── .claude-plugin/
 │   ├── plugin.json               # Plugin configuration
 │   └── marketplace.json          # Marketplace listing configuration
-├── mcp/                          # Independent MCP package (read-only by default; write/launch opt-in)
+├── mcp/                          # Independent MCP package (read-only by default; write/engine/launch opt-in)
 │   ├── package.json              # Version matches skill.json
 │   ├── package-lock.json
 │   ├── README.md

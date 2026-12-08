@@ -4,6 +4,29 @@ All notable changes to GodoMaster are documented in this file.
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-08
+
+### Added
+
+- Added `godomaster_validate_project` for fixed-argument Godot headless import validation and single-script parse checks with bounded output and structured exit results.
+- Added `godomaster_run_tests` for GdUnit4 or a project custom test entrypoint, with fixed argv, timeout, captured stdout/stderr, and no command-shell interpretation.
+- Added `godomaster_inspect_resource_graph` for static scene/resource/script dependency graphs, missing-path reporting, roots, and cycle detection.
+- Added `godomaster_get_process_status`, `godomaster_read_process_log`, and `godomaster_stop_process` for MCP-started Godot jobs, including PID, lifecycle state, exit code, captured logs, and SIGTERM-based stopping.
+- Added `godomaster_edit_project_files` with transactional write, exact-text patch, rename, and delete operations protected by `expectedSha256` and sandbox rollback.
+- Added `GODOMASTER_ENABLE_ENGINE_EXECUTION` as an explicit opt-in gate for headless validation and test execution, requiring a configured project root.
+- Added launch job IDs, log capture, and status tracking to `godomaster_launch_project`.
+
+### Changed
+
+- Launch output now reports `stdio: "log-file"` and exposes `jobId`, `logPath`, and `logCaptured`.
+- Extended MCP schemas, annotations, security-boundary tests, engine-tool tests, resource-graph tests, process-manager tests, edit-files tests, packed smoke coverage, and documentation for the 2.7 tool surface.
+
+### Security
+
+- Headless validation, test execution, and project launch execute trusted local Godot and project code; all are separately opt-in and remain outside the default read-only mode.
+- Edit operations only accept project-relative paths, allowlisted text/code extensions, and SHA-256-matched destructive operations; rename and delete are file-level only.
+- Process logs are server-managed files, and process control accepts only job IDs created by the current MCP server instance.
+
 ## [2.6.0] - 2026-12-07
 
 ### Added

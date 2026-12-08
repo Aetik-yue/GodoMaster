@@ -11,7 +11,7 @@ const skillRoot = join(repoRoot, ".claude", "skills", "godomaster");
 const serverEntry = join(repoRoot, "mcp", "dist", "index.js");
 
 async function connect(env: Record<string, string>) {
-  const client = new Client({ name: "godomaster-security-boundary", version: "2.6.0" });
+  const client = new Client({ name: "godomaster-security-boundary", version: "2.7.0" });
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -92,8 +92,17 @@ test("stdio gates writes and process launch behind explicit opt-in", { timeout: 
       arguments: { projectName: "Blocked", renderer: "mobile", engineVersion: "4.4" },
     });
     assert.equal(errorCode(scaffold), "WRITES_DISABLED");
+    const edit = await client.callTool({
+      name: "godomaster_edit_project_files",
+      arguments: { operations: [{ kind: "write", path: "scripts/blocked.gd", content: "extends Node\n" }] },
+    });
+    assert.equal(errorCode(edit), "WRITES_DISABLED");
     const launch = await client.callTool({ name: "godomaster_launch_project", arguments: { mode: "game" } });
     assert.equal(errorCode(launch), "PROCESS_LAUNCH_DISABLED");
+    const validation = await client.callTool({ name: "godomaster_validate_project", arguments: { mode: "import" } });
+    assert.equal(errorCode(validation), "ENGINE_EXECUTION_DISABLED");
+    const tests = await client.callTool({ name: "godomaster_run_tests", arguments: { runner: "custom", scriptPath: "tests/test.gd" } });
+    assert.equal(errorCode(tests), "ENGINE_EXECUTION_DISABLED");
     const escape = await client.callTool({
       name: "godomaster_read_project_file",
       arguments: { path: "../outside.txt" },

@@ -24,6 +24,7 @@ test("resolveProjectRoot keeps explicit paths inside the configured project sand
     allowUnconfiguredProjectRoot: false,
     writesEnabled: false,
     processLaunchEnabled: false,
+    engineExecutionEnabled: false,
     godotPath: null,
   };
 
@@ -49,6 +50,7 @@ test("resolveProjectRoot allows an explicit outside path only when override is e
     allowUnconfiguredProjectRoot: false,
     writesEnabled: false,
     processLaunchEnabled: false,
+    engineExecutionEnabled: false,
     godotPath: null,
   };
 
@@ -85,6 +87,7 @@ test("resolveProjectRoot fails closed without a configured sandbox unless explic
     allowUnconfiguredProjectRoot: false,
     writesEnabled: false,
     processLaunchEnabled: false,
+    engineExecutionEnabled: false,
     godotPath: null,
   };
   assert.throws(() => resolveProjectRoot(root, config), /Explicit project roots are disabled/);
@@ -107,6 +110,7 @@ test("Windows namespace project roots are rejected before filesystem access", { 
     allowUnconfiguredProjectRoot: true,
     writesEnabled: false,
     processLaunchEnabled: false,
+    engineExecutionEnabled: false,
     godotPath: null,
   };
   for (const path of ["\\\\server\\share", "//server/share", "\\\\?\\C:\\project", "//?/C:/project"]) {
@@ -132,7 +136,7 @@ test("resolveConfig enables project-root override only for the explicit 1 switch
   );
 });
 
-test("resolveConfig gates writes and process launch behind explicit 1 switches", async (t) => {
+test("resolveConfig gates writes, engine execution, and process launch behind explicit 1 switches", async (t) => {
   const root = await makeDirectory(t, "godomaster-config-gates-");
   const env = {
     GODOMASTER_SKILL_ROOT: root,
@@ -142,16 +146,20 @@ test("resolveConfig gates writes and process launch behind explicit 1 switches",
   const defaults = resolveConfig(env);
   assert.equal(defaults.writesEnabled, false);
   assert.equal(defaults.processLaunchEnabled, false);
+  assert.equal(defaults.engineExecutionEnabled, false);
   assert.equal(resolveConfig({ ...env, GODOMASTER_ENABLE_WRITES: "true" }).writesEnabled, false);
   assert.equal(resolveConfig({ ...env, GODOMASTER_ENABLE_PROCESS_LAUNCH: "yes" }).processLaunchEnabled, false);
+  assert.equal(resolveConfig({ ...env, GODOMASTER_ENABLE_ENGINE_EXECUTION: "yes" }).engineExecutionEnabled, false);
 
   const enabled = resolveConfig({
     ...env,
     GODOMASTER_ENABLE_WRITES: "1",
     GODOMASTER_ENABLE_PROCESS_LAUNCH: "1",
+    GODOMASTER_ENABLE_ENGINE_EXECUTION: "1",
   });
   assert.equal(enabled.writesEnabled, true);
   assert.equal(enabled.processLaunchEnabled, true);
+  assert.equal(enabled.engineExecutionEnabled, true);
 
   assert.throws(
     () => resolveConfig({ GODOMASTER_SKILL_ROOT: root, GODOMASTER_ENABLE_WRITES: "1" }),
@@ -159,6 +167,10 @@ test("resolveConfig gates writes and process launch behind explicit 1 switches",
   );
   assert.throws(
     () => resolveConfig({ GODOMASTER_SKILL_ROOT: root, GODOMASTER_ENABLE_PROCESS_LAUNCH: "1" }),
+    (error: unknown) => (error as { code?: string }).code === "PROJECT_ROOT_REQUIRED",
+  );
+  assert.throws(
+    () => resolveConfig({ GODOMASTER_SKILL_ROOT: root, GODOMASTER_ENABLE_ENGINE_EXECUTION: "1" }),
     (error: unknown) => (error as { code?: string }).code === "PROJECT_ROOT_REQUIRED",
   );
 });

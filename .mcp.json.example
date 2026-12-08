@@ -10,7 +10,8 @@
         "GODOMASTER_PROJECT_ROOT": "C:/absolute/path/to/your/GodotProject",
         "GODOMASTER_GODOT_PATH": "C:/absolute/path/to/Godot/bin/Godot.exe",
         "GODOMASTER_ENABLE_WRITES": "0",
-        "GODOMASTER_ENABLE_PROCESS_LAUNCH": "0"
+        "GODOMASTER_ENABLE_PROCESS_LAUNCH": "0",
+        "GODOMASTER_ENABLE_ENGINE_EXECUTION": "0"
       }
     }
   }

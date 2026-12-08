@@ -11,9 +11,12 @@ import {
   catalogOutputSchema,
   generatedCodeOutputSchema,
   godotDetectionOutputSchema,
-  godotLaunchOutputSchema,
+  managedLaunchOutputSchema,
   indexRefreshOutputSchema,
   readProjectFileOutputSchema,
+  resourceGraphOutputSchema,
+  processStatusOutputSchema,
+  editFilesOutputSchema,
   referenceOutputSchema,
   routeTaskOutputSchema,
   searchOutputSchema,
@@ -41,7 +44,7 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
     Array.from({ length: 105 }, (_, index) => `preload("res://missing_${index}.tscn")`).join("\n"),
   );
 
-  const client = new Client({ name: "godomaster-output-contract", version: "2.6.0" });
+  const client = new Client({ name: "godomaster-output-contract", version: "2.7.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -101,10 +104,20 @@ test("all MCP tools advertise and return schema-versioned structured output", { 
         schema: writeCodeOutputSchema,
       },
       {
+        name: "godomaster_edit_project_files",
+        args: {
+          operations: [{ kind: "write", path: "scripts/contract-edit.gd", content: "extends Node\n" }],
+          dryRun: true,
+        },
+        schema: editFilesOutputSchema,
+      },
+      {
         name: "godomaster_launch_project",
         args: { mode: "game", dryRun: true },
-        schema: godotLaunchOutputSchema,
+        schema: managedLaunchOutputSchema,
       },
+      { name: "godomaster_inspect_resource_graph", args: {}, schema: resourceGraphOutputSchema },
+      { name: "godomaster_get_process_status", args: {}, schema: processStatusOutputSchema },
       { name: "godomaster_refresh_index", args: {}, schema: indexRefreshOutputSchema },
     ] as const;
 

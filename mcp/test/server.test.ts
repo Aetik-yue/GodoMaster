@@ -35,7 +35,7 @@ test("MCP stdio server exposes default-read-only knowledge, audit, planning, and
     script: await hashFile(join(projectRoot, "player.gd")),
   };
 
-  const client = new Client({ name: "godomaster-mcp-test", version: "2.6.0" });
+  const client = new Client({ name: "godomaster-mcp-test", version: "2.7.0" });
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [serverEntry],
@@ -54,32 +54,41 @@ test("MCP stdio server exposes default-read-only knowledge, audit, planning, and
     const names = tools.tools.map((tool) => tool.name);
     for (const expected of [
       "godomaster_catalog",
-      "godomaster_route_task",
-      "godomaster_search_knowledge",
-      "godomaster_get_reference",
-      "godomaster_get_version_info",
+      "godomaster_create_project",
       "godomaster_detect_godot",
-      "godomaster_inspect_project_static",
-      "godomaster_plan_acceptance",
+      "godomaster_edit_project_files",
       "godomaster_evaluate_acceptance",
       "godomaster_generate_code",
-      "godomaster_refresh_index",
-      "godomaster_read_project_file",
-      "godomaster_create_project",
-      "godomaster_write_code",
+      "godomaster_get_process_status",
+      "godomaster_get_reference",
+      "godomaster_get_version_info",
+      "godomaster_inspect_project_static",
+      "godomaster_inspect_resource_graph",
       "godomaster_launch_project",
+      "godomaster_plan_acceptance",
+      "godomaster_read_process_log",
+      "godomaster_read_project_file",
+      "godomaster_refresh_index",
+      "godomaster_route_task",
+      "godomaster_run_tests",
+      "godomaster_search_knowledge",
+      "godomaster_stop_process",
+      "godomaster_validate_project",
+      "godomaster_write_code",
     ]) {
       assert.ok(names.includes(expected), `missing tool ${expected}`);
     }
-    const mutating = new Set(["godomaster_create_project", "godomaster_write_code"]);
+    const mutating = new Set(["godomaster_create_project", "godomaster_write_code", "godomaster_edit_project_files"]);
     const launching = new Set(["godomaster_launch_project"]);
+    const engine = new Set(["godomaster_validate_project", "godomaster_run_tests"]);
+    const processControl = new Set(["godomaster_stop_process"]);
     for (const tool of tools.tools) {
       if (launching.has(tool.name)) {
         assert.equal(tool.annotations?.readOnlyHint, false);
         assert.equal(tool.annotations?.destructiveHint, true);
         assert.equal(tool.annotations?.openWorldHint, true);
         assert.equal(tool.annotations?.idempotentHint, false);
-      } else if (mutating.has(tool.name)) {
+      } else if (mutating.has(tool.name) || engine.has(tool.name) || processControl.has(tool.name)) {
         assert.equal(tool.annotations?.readOnlyHint, false);
         assert.equal(tool.annotations?.destructiveHint, true);
         assert.equal(tool.annotations?.openWorldHint, false);
@@ -109,7 +118,7 @@ test("MCP stdio server exposes default-read-only knowledge, audit, planning, and
       name: "godomaster_get_version_info",
       arguments: { engineVersion: "4.4.1-stable", capability: "export_storage" },
     });
-    assert.equal(structured(version).release.version, "2.6.0");
+    assert.equal(structured(version).release.version, "2.7.0");
 
     const manualDetection = await client.callTool({
       name: "godomaster_detect_godot",

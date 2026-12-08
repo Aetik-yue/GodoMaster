@@ -189,9 +189,16 @@ async function main() {
       "godomaster_read_project_file",
       "godomaster_create_project",
       "godomaster_write_code",
+      "godomaster_edit_project_files",
       "godomaster_launch_project",
+      "godomaster_validate_project",
+      "godomaster_run_tests",
+      "godomaster_inspect_resource_graph",
+      "godomaster_get_process_status",
+      "godomaster_read_process_log",
+      "godomaster_stop_process",
     ]) assert.ok(names.includes(expected), `Missing tool: ${expected}`);
-    assert.equal(names.length, 15);
+    assert.equal(names.length, 22);
 
     const catalog = structured(await request("tools/call", {
       name: "godomaster_catalog",
@@ -322,6 +329,32 @@ async function main() {
     assert.equal(dryWritten.applied, false);
     await assert.rejects(() => lstat(join(writeRoot, "scripts/dry.gd")), /ENOENT/);
 
+    const edited = structured(await request("tools/call", {
+      name: "godomaster_edit_project_files",
+      arguments: {
+        projectRoot: writeRoot,
+        operations: [{ kind: "write", path: "scripts/edit.gd", content: "extends Node\n" }],
+        dryRun: true,
+      },
+    }));
+    assert.equal(edited.applied, false);
+    assert.equal(edited.dryRun, true);
+    await assert.rejects(() => lstat(join(writeRoot, "scripts/edit.gd")), /ENOENT/);
+
+    const graph = structured(await request("tools/call", {
+      name: "godomaster_inspect_resource_graph",
+      arguments: { projectRoot },
+    }));
+    assert.ok(graph.stats.filesScanned >= 1);
+    assert.ok(Array.isArray(graph.nodes));
+    assert.ok(Array.isArray(graph.edges));
+
+    const processes = structured(await request("tools/call", {
+      name: "godomaster_get_process_status",
+      arguments: {},
+    }));
+    assert.deepEqual(processes.jobs, []);
+
     const scaffold = structured(await request("tools/call", {
       name: "godomaster_create_project",
       arguments: {
@@ -346,7 +379,7 @@ async function main() {
     assert.deepEqual(launchDry.argv, ["--path", launchDry.projectRoot]);
     assert.equal(launchDry.shell, false);
     assert.equal(launchDry.detached, true);
-    assert.equal(launchDry.stdio, "ignore");
+    assert.equal(launchDry.stdio, "log-file");
     assert.equal(launchDry.runtimeVerified, false);
     assert.equal(toolErrorCode(await request("tools/call", {
       name: "godomaster_launch_project",

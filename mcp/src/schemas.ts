@@ -564,6 +564,174 @@ export const godotLaunchOutputSchema = z.object({
   warnings: stringArray,
 });
 
+const processSummarySchema = z.object({
+  jobId: z.string(),
+  pid: z.number().int(),
+  mode: z.enum(["editor", "game"]),
+  projectRoot: z.string(),
+  executablePath: z.string(),
+  startedAt: z.string(),
+  status: z.enum(["running", "stopping", "exited", "stopped", "unknown"]),
+  exitCode: z.number().int().nullable(),
+  signal: z.string().nullable(),
+  logPath: z.string(),
+  logBytes: z.number().int(),
+});
+
+export const managedLaunchOutputSchema = z.object({
+  schemaVersion,
+  jobId: z.string().nullable(),
+  logPath: z.string().nullable(),
+  logCaptured: z.boolean(),
+  mode: z.enum(["editor", "game"]),
+  launchEnabled: z.boolean(),
+  launched: z.boolean(),
+  dryRun: z.boolean(),
+  pid: z.number().int().nullable(),
+  executablePath: z.string(),
+  projectRoot: z.string(),
+  argv: stringArray,
+  shell: z.literal(false),
+  detached: z.literal(true),
+  stdio: z.literal("log-file"),
+  startupConfirmed: z.boolean(),
+  runtimeVerified: z.literal(false),
+  projectCodeMayExecute: z.literal(true),
+  projectFilesMayBeWrittenByGodot: z.literal(true),
+  warnings: stringArray,
+});
+
+export const processStatusOutputSchema = z.object({
+  schemaVersion,
+  jobs: z.array(processSummarySchema),
+});
+
+export const processLogOutputSchema = z.object({
+  schemaVersion,
+  jobId: z.string(),
+  logPath: z.string(),
+  offset: z.number().int(),
+  content: z.string(),
+  totalChars: z.number().int(),
+  truncated: z.boolean(),
+  nextOffset: z.number().int().optional(),
+});
+
+export const stopProcessOutputSchema = z.object({
+  schemaVersion,
+  stopped: z.boolean(),
+  status: z.enum(["running", "stopping", "exited", "stopped", "unknown"]),
+  job: processSummarySchema,
+});
+
+export const validateProjectOutputSchema = z.object({
+  schemaVersion,
+  mode: z.enum(["import", "script"]),
+  projectRoot: z.string(),
+  executablePath: z.string(),
+  argv: stringArray,
+  exitCode: z.number().int().nullable(),
+  signal: z.string().nullable(),
+  timedOut: z.boolean(),
+  durationMs: z.number().int(),
+  success: z.boolean(),
+  status: z.enum(["passed", "failed", "timeout", "error"]),
+  validationLevel: z.enum(["import", "parse"]),
+  scriptPath: z.string().nullable(),
+  stdout: z.string(),
+  stderr: z.string(),
+  outputTruncated: z.boolean(),
+  godotInvoked: z.literal(true),
+  projectCodeMayExecute: z.literal(true),
+  projectFilesMayBeWrittenByGodot: z.literal(true),
+  warnings: stringArray,
+});
+
+export const runTestsOutputSchema = z.object({
+  schemaVersion,
+  runner: z.enum(["gdunit4", "custom"]),
+  projectRoot: z.string(),
+  executablePath: z.string(),
+  argv: stringArray,
+  testRoot: z.string().nullable(),
+  scriptPath: z.string().nullable(),
+  exitCode: z.number().int().nullable(),
+  signal: z.string().nullable(),
+  timedOut: z.boolean(),
+  durationMs: z.number().int(),
+  success: z.boolean(),
+  status: z.enum(["passed", "failed", "timeout", "error"]),
+  stdout: z.string(),
+  stderr: z.string(),
+  outputTruncated: z.boolean(),
+  godotInvoked: z.literal(true),
+  projectCodeExecuted: z.literal(true),
+  warnings: stringArray,
+});
+
+const resourceGraphNodeSchema = z.object({
+  path: z.string(),
+  kind: z.enum(["config", "scene", "resource", "script", "shader", "missing", "other"]),
+  exists: z.boolean(),
+});
+
+const resourceGraphEdgeSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  kind: z.enum(["main_scene", "autoload", "ext_resource", "preload", "load", "export_file"]),
+  file: z.string(),
+  line: z.number().int(),
+  exists: z.boolean(),
+});
+
+export const resourceGraphOutputSchema = z.object({
+  schemaVersion,
+  projectRoot: z.string(),
+  roots: z.array(z.object({
+    path: z.string(),
+    kind: z.enum(["main_scene", "autoload"]),
+  })),
+  nodes: z.array(resourceGraphNodeSchema),
+  edges: z.array(resourceGraphEdgeSchema),
+  missing: z.array(z.object({
+    path: z.string(),
+    referencedBy: z.array(z.object({
+      file: z.string(),
+      line: z.number().int(),
+      kind: z.enum(["main_scene", "autoload", "ext_resource", "preload", "load", "export_file"]),
+    })),
+  })),
+  cycles: z.array(stringArray),
+  stats: z.object({
+    filesScanned: z.number().int(),
+    nodeCount: z.number().int(),
+    edgeCount: z.number().int(),
+    missingCount: z.number().int(),
+    cycleCount: z.number().int(),
+    truncated: z.boolean(),
+  }),
+  warnings: stringArray,
+  limitations: stringArray,
+});
+
+export const editFilesOutputSchema = z.object({
+  schemaVersion,
+  root: z.string(),
+  dryRun: z.boolean(),
+  applied: z.boolean(),
+  operations: z.array(z.object({
+    kind: z.enum(["write", "patch", "rename", "delete"]),
+    path: z.string(),
+    targetPath: z.string().optional(),
+    action: z.enum(["create", "overwrite", "unchanged", "patch", "rename", "delete"]),
+    bytes: z.number().int(),
+    sha256: z.string(),
+    previousSha256: z.string().nullable(),
+  })),
+  totalBytes: z.number().int(),
+  warnings: stringArray,
+});
+
 export const referenceResourceOutputSchema = z.object({
   schemaVersion,
   referenceId: z.string(),

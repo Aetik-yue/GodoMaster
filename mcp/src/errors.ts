@@ -13,6 +13,8 @@ export type GodoMasterErrorCode =
   | "WRITE_ROLLBACK_FAILED"
   | "PROCESS_LAUNCH_DISABLED"
   | "PROCESS_START_FAILED"
+  | "ENGINE_EXECUTION_DISABLED"
+  | "TEST_RUNNER_NOT_FOUND"
   | "INTERNAL_ERROR";
 
 export interface GodoMasterErrorOptions {
